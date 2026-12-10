@@ -1,0 +1,17 @@
+# 의존성
+node_modules/
+
+# 비밀 정보 (Jira API 토큰 등)
+.env
+.env.*
+!.env.example
+
+# 런타임 데이터: 작업 폴더 경로, Claude 실행 기록, Jira 첨부 이미지
+data/
+
+# 로그 / OS / 에디터
+*.log
+npm-debug.log*
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>내 Jira 이슈</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1>내 이슈</h1>
+        <p class="subtitle" id="subtitle"></p>
+      </div>
+      <div class="me" id="me"></div>
+    </header>
+
+    <nav class="tabs" id="stats"></nav>
+
+    <section class="toolbar">
+      <input id="search" type="search" placeholder="키, 제목, 작성자로 검색" />
+      <div class="ws-picker" id="wsPicker"></div>
+      <div class="spacer"></div>
+      <div class="seg">
+        <button data-view="list" class="active">리스트</button>
+        <button data-view="board">보드</button>
+      </div>
+      <button id="refresh" class="btn ghost icon" title="새로고침" aria-label="새로고침">↻</button>
+    </section>
+
+    <section id="filters" class="filters">
+      <label>범위
+        <select id="scope">
+          <option value="open">미완료 이슈</option>
+          <option value="all">전체 (완료 포함)</option>
+          <option value="recent">최근 30일 업데이트</option>
+          <option value="custom">직접 JQL 입력</option>
+        </select>
+      </label>
+      <label>프로젝트<select id="fProject"><option value="">전체</option></select></label>
+      <label>상태<select id="fStatus"><option value="">전체</option></select></label>
+      <label>우선순위<select id="fPriority"><option value="">전체</option></select></label>
+      <label>정렬
+        <select id="sort">
+          <option value="updated">최근 업데이트순</option>
+          <option value="duedate">마감일순</option>
+          <option value="priority">우선순위순</option>
+          <option value="created">생성일순</option>
+        </select>
+      </label>
+      <label class="jql-wrap hidden" id="jqlWrap">JQL <span class="hint">Enter로 실행</span>
+        <input id="jql" type="text" placeholder="assignee = currentUser() AND project = ABC" />
+      </label>
+    </section>
+
+    <main id="content"><p class="msg">불러오는 중…</p></main>
+  </div>
+
+  <div id="backdrop" class="backdrop hidden"></div>
+  <aside id="drawer" class="drawer hidden">
+    <div class="drawer-head">
+      <a id="dKey" target="_blank" rel="noopener"></a>
+      <div class="drawer-btns">
+        <button id="dFull" class="btn ghost icon" title="전체 화면" aria-label="전체 화면">⤢</button>
+        <button id="dClose" class="btn ghost icon" aria-label="닫기">✕</button>
+      </div>
+    </div>
+    <h2 id="dTitle"></h2>
+    <div id="dMeta" class="dmeta"></div>
+    <section id="dClaude" class="claude"></section>
+    <iframe id="dBody" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" title="이슈 상세"></iframe>
+    <div id="dBodyState" class="body-state hidden"></div>
+  </aside>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-label="이미지 보기">
+    <div class="lb-top">
+      <span id="lbName" class="lb-name"></span>
+      <span id="lbCount" class="lb-count"></span>
+      <div class="lb-actions">
+        <a id="lbOpen" target="_blank" rel="noopener" class="lb-btn" title="새 탭에서 열기">↗</a>
+        <button id="lbClose" class="lb-btn" title="닫기 (Esc)">✕</button>
+      </div>
+    </div>
+    <div id="lbStage" class="lb-stage"><img id="lbImg" alt="" /></div>
+    <button id="lbPrev" class="lb-nav prev" title="이전 (←)">‹</button>
+    <button id="lbNext" class="lb-nav next" title="다음 (→)">›</button>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="claude-ui.js"></script>
+</body>
+</html>

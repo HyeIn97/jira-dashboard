@@ -1,0 +1,18 @@
+{
+  "name": "jira-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "dev": "node --watch --env-file=.env server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "description": "내 담당 Jira Cloud 이슈 대시보드 + Claude Code 자동 작업",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.6"
+  }
+}
