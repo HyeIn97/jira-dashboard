@@ -392,8 +392,21 @@ function renderDetailBody(d) {
     $('dMeta').innerHTML = `${statusEl(d)}<span>${esc(d.projectName || '')}</span><span class="hint">내 담당 목록에 없는 이슈</span>`;
   }
   const rel = relationsHtml(d);
+  // 댓글: 프로필 사진 + 이름 · 시간 + 말풍선 본문
+  const fullTime = (iso) => (iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  const edited = (c) => c.updated && c.created && Date.parse(c.updated) - Date.parse(c.created) > 60 * 1000;
   const comments = d.comments.map((c) => `
-      <div class="c"><div class="ch"><span class="av">${esc((c.author || '?').slice(0, 1))}</span><b>${esc(c.author)}</b><span>${esc((c.created || '').slice(0, 16).replace('T', ' '))}</span></div><div class="cb">${c.bodyHtml}</div></div>`).join('');
+      <div class="c">
+        ${c.authorAvatar
+          ? `<img class="av" src="${esc(c.authorAvatar)}" alt="" referrerpolicy="no-referrer">`
+          : `<span class="av">${esc((c.author || '?').slice(0, 1))}</span>`}
+        <div class="cm">
+          <div class="ch"><b>${esc(c.author || '알 수 없음')}</b>
+            <span title="${esc(fullTime(c.created))}">${esc(c.created ? relTime(c.created) : '')}</span>
+            ${edited(c) ? `<span title="${esc(fullTime(c.updated))}">· 수정됨</span>` : ''}</div>
+          <div class="cb">${c.bodyHtml}</div>
+        </div>
+      </div>`).join('');
   setDetailFrame(`<!DOCTYPE html><html><head><meta charset="utf-8">
     <base href="${location.origin}/" target="_blank"><style>
       body{font:14px/1.7 -apple-system,"Apple SD Gothic Neo",sans-serif;color:#27272a;padding:0 0 48px;margin:0}
@@ -419,11 +432,16 @@ function renderDetailBody(d) {
       .rel .st{font-size:11px;padding:1px 8px;border-radius:999px;background:#f4f4f5;color:#71717a;flex-shrink:0;white-space:nowrap}
       .rel .st.indeterminate{background:#eff6ff;color:#2563eb}.rel .st.done{background:#f0fdf4;color:#15803d}
       /* 댓글: 카드 안에서 줄로 구분 */
-      .c+.c{border-top:1px solid #d4d4d8}
-      .ch{display:flex;align-items:center;gap:8px;padding:14px 28px 0;font-size:12px;color:#a1a1aa}
-      .ch b{color:#27272a;font-weight:600}
-      .av{width:22px;height:22px;border-radius:50%;background:#f4f4f5;color:#71717a;font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
-      .cb{padding:0 28px 8px 58px}
+      .c{display:flex;gap:12px;align-items:flex-start;padding:10px 28px}
+      .av{width:32px;height:32px;border-radius:50%;flex-shrink:0;object-fit:cover;background:#e4e4e7;color:#52525b;font-size:13px;font-weight:600;
+        display:inline-flex;align-items:center;justify-content:center;border:0!important;min-width:0;margin:2px 0 0;cursor:default}
+      .cm{flex:1;min-width:0}
+      .ch{display:flex;align-items:baseline;gap:6px;font-size:12px;color:#a1a1aa;margin-bottom:4px}
+      .ch b{color:#18181b;font-size:13px;font-weight:600}
+      .cb{display:inline-block;max-width:100%;box-sizing:border-box;background:#f4f4f5;border-radius:4px 14px 14px 14px;padding:8px 14px;line-height:1.6}
+      .cb>:first-child{margin-top:0}.cb>:last-child{margin-bottom:0}
+      .cb p{margin:0 0 6px}
+      .cb img{min-width:0;max-width:100%}
       .empty-box{color:#a1a1aa;font-size:13px}
       .empty-all{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:60vh;color:#a1a1aa}
       .empty-all svg{width:44px;height:44px;margin-bottom:14px;color:#d4d4d8}

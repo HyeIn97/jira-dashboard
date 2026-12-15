@@ -181,11 +181,16 @@ app.get('/api/issues/:key', checkKey, async (req, res, next) => {
       } : null,
       children: await childrenPromise,
       sections: (await issueSections(jira, i, screenPromise)).map((s) => ({ ...s, html: proxyAttachments(s.html) })),
-      comments: (i.renderedFields?.comment?.comments || []).map((c, idx) => ({
-        author: i.fields.comment?.comments?.[idx]?.author?.displayName,
-        created: i.fields.comment?.comments?.[idx]?.created,
-        bodyHtml: proxyAttachments(c.body),
-      })),
+      comments: (i.renderedFields?.comment?.comments || []).map((c, idx) => {
+        const raw = i.fields.comment?.comments?.[idx];
+        return {
+          author: raw?.author?.displayName,
+          authorAvatar: raw?.author?.avatarUrls?.['48x48'] || null,
+          created: raw?.created,
+          updated: raw?.updated,
+          bodyHtml: proxyAttachments(c.body),
+        };
+      }),
     });
   } catch (e) { next(e); }
 });
