@@ -511,11 +511,14 @@ $('dClaude').addEventListener('click', async (e) => {
       if (!workspaceId) return toast('메인 화면 위쪽에서 작업 폴더를 먼저 골라 주세요', true);
       const wrong = wsMismatch(cl.key, currentWs());
       if (wrong && !confirm(`${wrong}\n\n그래도 ${currentWs().name} 폴더에서 ${cl.key} 작업을 시작할까요?`)) return;
+      // 작업이 끝났을 때 다른 탭에 있어도 알 수 있게 (처음 한 번만 브라우저가 물어봄)
+      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
       e.target.disabled = true;
       const baseBranch = $('clBase')?.value;
       const run = await api('/api/runs', { key: cl.key, workspaceId, instruction: $('clInstr').value, allowMismatch: !!wrong, baseBranch });
       for (const k of branchCache.keys()) if (k.startsWith(`${workspaceId}|`)) branchCache.delete(k); // 브랜치/기억값이 바뀜
       showRun(run.id);
+      window.kickRuns();
     }
     if (act === 'continue') {
       const message = $('clFollow').value.trim();
@@ -523,6 +526,7 @@ $('dClaude').addEventListener('click', async (e) => {
       e.target.disabled = true;
       await api(`/api/runs/${encodeURIComponent(cl.run.id)}/continue`, { message });
       showRun(cl.run.id);
+      window.kickRuns();
     }
     if (act === 'cancelRun') {
       if (!confirm('Claude 작업을 중지할까요? 이미 바뀐 파일은 그대로 남아요.')) return;
@@ -563,3 +567,65 @@ $('dClaude').addEventListener('change', (e) => {
     if (btn) btn.disabled = !e.target.value;
   }
 });
+
+// ---------- 진행 중 작업 목록 + 완료 알림 ----------
+// 상세 창을 열어 두지 않아도 작업이 끝나면 알려줌. 진행 중일 때는 자주, 아니면 가끔 확인
+const runWatch = { known: null, runs: [], timer: null, baseTitle: document.title };
+
+async function pollRuns() {
+  clearTimeout(runWatch.timer);
+  try {
+    const runs = await api('/api/runs');
+    const prev = runWatch.known;
+    runWatch.known = new Map(runs.map((r) => [r.id, r.status]));
+    runWatch.runs = runs;
+    if (prev) for (const r of runs) if (prev.get(r.id) === 'running' && r.status !== 'running') notifyRunDone(r);
+    renderRunsPicker();
+  } catch { /* 서버가 잠깐 꺼져 있어도 다음에 다시 확인 */ }
+  const running = runWatch.runs.some((r) => r.status === 'running');
+  runWatch.timer = setTimeout(pollRuns, running ? 4000 : 30000);
+}
+window.kickRuns = () => setTimeout(pollRuns, 500);
+
+function notifyRunDone(r) {
+  const label = RUN_LABEL[r.status] || r.status;
+  // 그 이슈를 보고 있으면 상세 창에서 이미 알려줌
+  if (openKey !== r.key) toast(`${r.key} Claude 작업 ${label}`, r.status !== 'done');
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    const n = new Notification(`${r.key} Claude 작업 ${label}`, { body: r.summary || '', tag: r.id });
+    n.onclick = () => { window.focus(); openDetail(r.key); n.close(); };
+  }
+}
+
+function renderRunsPicker() {
+  const box = $('runsPicker');
+  const runs = runWatch.runs;
+  const running = runs.filter((r) => r.status === 'running');
+  document.title = running.length ? `(작업 중 ${running.length}) ${runWatch.baseTitle}` : runWatch.baseTitle;
+  if (!runs.length) { box.innerHTML = ''; return; }
+  const open = !$('runsMenu')?.classList.contains('hidden') && !!$('runsMenu');
+  const recent = [...running, ...runs.filter((r) => r.status !== 'running')].slice(0, 15);
+  box.innerHTML = `
+    <button class="btn ghost runs-btn ${running.length ? 'busy' : ''}" id="runsBtn" title="Claude 작업 목록">
+      ${running.length ? `<span class="spin"></span>작업 중 ${running.length}` : 'Claude 작업'}
+    </button>
+    <div class="menu runs-menu ${open ? '' : 'hidden'}" id="runsMenu">
+      ${recent.map((r) => `
+        <button class="menu-item run-item" data-runkey="${esc(r.key)}">
+          <span class="run-line"><span class="run-badge ${esc(r.status)}">${RUN_LABEL[r.status] || esc(r.status)}</span>
+            <b>${esc(r.key)}</b><span class="run-sum">${esc(r.summary || '')}</span></span>
+          <span class="menu-sub">${esc(r.workspaceName || '')} · ${r.status === 'running' ? `${relTime(r.startedAt)} 시작` : `${relTime(r.finishedAt || r.startedAt)} 종료`}</span>
+        </button>`).join('')}
+    </div>`;
+}
+
+$('runsPicker').addEventListener('click', (e) => {
+  if (e.target.closest('#runsBtn')) return $('runsMenu').classList.toggle('hidden');
+  const item = e.target.closest('[data-runkey]');
+  if (item) { $('runsMenu').classList.add('hidden'); openDetail(item.dataset.runkey); }
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#runsPicker')) $('runsMenu')?.classList.add('hidden');
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollRuns(); });
+pollRuns();

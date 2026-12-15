@@ -328,3 +328,16 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .msg-claude.md pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow: auto; margin: 0 0 8px; }
 .msg-claude.md pre code { border: 0; padding: 0; background: none; }
 .msg-claude.md strong { font-weight: 700; }
+
+/* 진행 중 작업 목록 */
+.runs-picker { position: relative; }
+.runs-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.runs-btn.busy { color: var(--accent); background: var(--hover); }
+.spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.runs-menu { top: 42px; left: auto; right: 0; width: 380px; max-height: 420px; overflow: auto; }
+.run-item { gap: 2px; }
+.run-line { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.run-line b { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; flex-shrink: 0; }
+.run-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.run-item .menu-sub { padding-left: 0; }
