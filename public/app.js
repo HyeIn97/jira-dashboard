@@ -354,6 +354,8 @@ function setDetailFrame(html) {
     const doc = frame.contentDocument;
     if (!doc) return;
     doc.addEventListener('click', (e) => {
+      const rel = e.target.closest('[data-issue]');
+      if (rel) { e.preventDefault(); openDetail(rel.dataset.issue); return; }
       const img = e.target.closest('img');
       if (!img || !img.src.includes('/api/attachments/')) return;
       e.preventDefault();
@@ -368,36 +370,77 @@ function setDetailFrame(html) {
   old.replaceWith(frame);
 }
 
+// 상위 / 하위 이슈: 누르면 그 이슈를 상세 창에서 엶
+const relLink = (r) => `<a class="rel" href="${esc(state.baseUrl)}/browse/${encodeURIComponent(r.key)}" data-issue="${esc(r.key)}">
+    <span class="st ${esc(r.statusCategory)}">${esc(r.status || '')}</span>
+    <span class="rk">${esc(r.key)}</span><span class="rs">${esc(r.summary || '')}</span>
+    ${r.assignee !== undefined ? `<span class="ra">${esc(r.assignee || '담당자 없음')}</span>` : ''}</a>`;
+const sec = (title, body, extra = '', cls = '') => `<section class="sec ${cls}"><h4>${title}${extra}</h4><div class="sec-in">${body}</div></section>`;
+function relationsHtml(d) {
+  const kids = d.children || [];
+  const done = kids.filter((c) => c.statusCategory === 'done').length;
+  return (d.parent ? sec(`상위 ${esc(d.parent.type || '이슈')}`, `<div class="rels">${relLink(d.parent)}</div>`, '', 'flush rel-sec') : '')
+    + (kids.length ? sec('하위 이슈', `<div class="rels">${kids.map(relLink).join('')}</div>`, `<span class="n">${done} / ${kids.length} 완료</span>`, 'flush rel-sec') : '')
+    + (d.children === null ? sec('하위 이슈', '<div class="empty-box">하위 이슈를 불러오지 못했어요</div>') : '');
+}
+
 function renderDetailBody(d) {
   $('dBodyState').classList.add('hidden');
+  // 내 목록에 없는 이슈(상위/하위 이슈에서 이동한 경우)는 제목과 상태를 상세 응답으로 채움
+  if (!state.issues.some((i) => i.key === d.key)) {
+    $('dTitle').textContent = d.summary || '';
+    $('dMeta').innerHTML = `${statusEl(d)}<span>${esc(d.projectName || '')}</span><span class="hint">내 담당 목록에 없는 이슈</span>`;
+  }
+  const rel = relationsHtml(d);
   const comments = d.comments.map((c) => `
-      <div class="c"><div class="ch"><b>${esc(c.author)}</b><span>${esc((c.created || '').slice(0, 16).replace('T', ' '))}</span></div>${c.bodyHtml}</div>`).join('');
+      <div class="c"><div class="ch"><span class="av">${esc((c.author || '?').slice(0, 1))}</span><b>${esc(c.author)}</b><span>${esc((c.created || '').slice(0, 16).replace('T', ' '))}</span></div><div class="cb">${c.bodyHtml}</div></div>`).join('');
   setDetailFrame(`<!DOCTYPE html><html><head><meta charset="utf-8">
     <base href="${location.origin}/" target="_blank"><style>
-      body{font:14px/1.7 -apple-system,"Apple SD Gothic Neo",sans-serif;color:#27272a;padding:8px 28px 48px;margin:0}
-      h4{margin:28px 0 10px;font-size:12px;font-weight:600;color:#a1a1aa;letter-spacing:.04em}
+      body{font:14px/1.7 -apple-system,"Apple SD Gothic Neo",sans-serif;color:#27272a;padding:0 0 48px;margin:0}
+      /* 섹션: 회색 배경 위 흰 카드 + 색 있는 제목 띠 */
+            /* 섹션 사이: 얇은 디바이더 */
+      .sec+.sec{border-top:1px solid #d4d4d8}
+      h4{display:flex;align-items:center;gap:8px;margin:0;padding:18px 28px 4px;font-size:14px;font-weight:600;color:#18181b;letter-spacing:-.01em}
+      h4 .n{margin-left:auto;font-weight:400;font-size:12px;color:#a1a1aa}
+      .sec-in{padding:10px 28px 20px}
+      .sec.flush .sec-in{padding:0 0 8px}
+      .sec-in>:first-child{margin-top:0}.sec-in>:last-child{margin-bottom:0}
       img{max-width:100%;height:auto!important;min-width:min(100%,360px);border-radius:6px;border:1px solid #f0f0f2!important;cursor:zoom-in;vertical-align:top;margin:4px 0}
       a{color:#2563eb}
       pre{background:#f4f4f5;padding:12px;border-radius:8px;overflow:auto}
-      .c{padding:14px 0}.c+.c{border-top:1px solid #f0f0f2}
-      .ch{font-size:12px;color:#71717a;margin-bottom:4px;display:flex;gap:8px}.ch b{color:#27272a}
-      .empty-box{border:1px dashed #e4e4e7;border-radius:10px;padding:14px 16px;color:#a1a1aa;font-size:13px}
+      table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #e4e4e7;padding:6px 10px;vertical-align:top}th{background:#f4f4f5}
+      /* 상위 / 하위 이슈 */
+      .rel{display:flex;align-items:center;gap:10px;padding:11px 28px;color:#27272a;text-decoration:none;font-size:13px}
+      .rel+.rel{border-top:1px solid #d4d4d8}
+      .rel:hover{background:#fafafa}
+      .rel .rk{color:#71717a;font-family:ui-monospace,monospace;font-size:12px;flex-shrink:0}
+      .rel .rs{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .rel .ra{color:#a1a1aa;font-size:12px;flex-shrink:0}
+      .rel .st{font-size:11px;padding:1px 8px;border-radius:999px;background:#f4f4f5;color:#71717a;flex-shrink:0;white-space:nowrap}
+      .rel .st.indeterminate{background:#eff6ff;color:#2563eb}.rel .st.done{background:#f0fdf4;color:#15803d}
+      /* 댓글: 카드 안에서 줄로 구분 */
+      .c+.c{border-top:1px solid #d4d4d8}
+      .ch{display:flex;align-items:center;gap:8px;padding:14px 28px 0;font-size:12px;color:#a1a1aa}
+      .ch b{color:#27272a;font-weight:600}
+      .av{width:22px;height:22px;border-radius:50%;background:#f4f4f5;color:#71717a;font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+      .cb{padding:0 28px 8px 58px}
+      .empty-box{color:#a1a1aa;font-size:13px}
       .empty-all{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:60vh;color:#a1a1aa}
       .empty-all svg{width:44px;height:44px;margin-bottom:14px;color:#d4d4d8}
       .empty-all b{color:#52525b;font-size:15px;font-weight:600;margin-bottom:4px}
       .empty-all span{font-size:13px}
-      table{border-collapse:collapse}td,th{border:1px solid #e4e4e7;padding:4px 8px}
     </style></head><body>
-      ${!d.sections.length && !d.comments.length
+      ${rel}
+      ${!d.sections.length && !d.comments.length && !rel
         ? `<div class="empty-all">
              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${EMPTY_ICONS.doc}</svg>
              <b>작성된 내용이 없어요</b>
              <span>이 이슈에는 아직 설명과 댓글이 없어요.<br>Jira에서 내용이 추가되면 여기에 표시돼요.</span>
            </div>`
         : `${d.sections.length
-              ? d.sections.map((s) => `<h4>${esc(s.name)}</h4>${s.html}`).join('')
-              : '<h4>설명</h4><div class="empty-box">작성된 설명이 없어요</div>'}
-           <h4>댓글 ${d.comments.length}</h4>${comments || '<div class="empty-box">아직 댓글이 없어요</div>'}`}
+              ? d.sections.map((s) => sec(esc(s.name), s.html, '', 'desc-sec')).join('')
+              : sec('설명', '<div class="empty-box">작성된 설명이 없어요</div>')}
+           ${sec('댓글', comments || '<div class="empty-box">아직 댓글이 없어요</div>', `<span class="n">${d.comments.length}개</span>`, comments ? 'flush cm-sec' : 'cm-sec')}`}
     </body></html>`);
 }
 

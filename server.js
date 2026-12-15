@@ -155,11 +155,31 @@ app.get('/api/issues/:key', checkKey, async (req, res, next) => {
   try {
     const key = req.params.key;
     const screenPromise = screenFields(jira, key);
+    // 하위 이슈 (하위 작업 + 에픽에 속한 이슈). 실패해도 상세는 보여줌
+    const childrenPromise = jira('/rest/api/3/search/jql', {
+      jql: `parent = ${key} ORDER BY created ASC`, fields: 'summary,status,assignee,issuetype', maxResults: 100,
+    }).then((p) => p.issues.map((c) => ({
+      key: c.key,
+      summary: c.fields.summary,
+      status: c.fields.status?.name,
+      statusCategory: c.fields.status?.statusCategory?.key,
+      type: c.fields.issuetype?.name,
+      assignee: c.fields.assignee?.displayName || null,
+    })), () => null);
+    childrenPromise.catch(() => {});
     const i = await jira(`/rest/api/3/issue/${key}`, { expand: 'renderedFields' });
+    const p = i.fields.parent;
     res.json({
       key: i.key,
       summary: i.fields.summary,
       status: i.fields.status?.name,
+      statusCategory: i.fields.status?.statusCategory?.key,
+      projectName: i.fields.project?.name,
+      parent: p ? {
+        key: p.key, summary: p.fields?.summary, type: p.fields?.issuetype?.name,
+        status: p.fields?.status?.name, statusCategory: p.fields?.status?.statusCategory?.key,
+      } : null,
+      children: await childrenPromise,
       sections: (await issueSections(jira, i, screenPromise)).map((s) => ({ ...s, html: proxyAttachments(s.html) })),
       comments: (i.renderedFields?.comment?.comments || []).map((c, idx) => ({
         author: i.fields.comment?.comments?.[idx]?.author?.displayName,
