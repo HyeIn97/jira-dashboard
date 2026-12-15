@@ -306,7 +306,9 @@ function renderRun(box) {
 
   const commits = r.commits?.length
     ? `<ul class="cl-commits">${r.commits.map((c) => `<li><code>${esc(c.sha)}</code> ${esc(c.subject)}</li>`).join('')}</ul>`
-    : '<p class="cl-warn">커밋이 만들어지지 않았어요.</p>';
+    : r.status === 'done' && !r.uncommitted
+      ? '<p class="cl-note">코드를 바꾸지 않고 끝났어요. 이유는 위 Claude 답변을 확인해 주세요.</p>'
+      : '<p class="cl-warn">커밋이 만들어지지 않았어요.</p>';
   const uncommitted = r.uncommitted
     ? `<p class="cl-warn">커밋되지 않은 변경이 남아 있어요:</p><pre class="cl-pre">${esc(r.uncommitted)}</pre>` : '';
   const applied = r.applied
@@ -378,18 +380,55 @@ $('dClaude').addEventListener('toggle', (e) => {
 }, true);
 
 // 로그에서 대화만 추림: 내 요청 + 각 요청에 대한 Claude의 마지막 응답
+// Claude 답변의 마크다운을 간단히 서식 적용 (모든 내용은 먼저 이스케이프하므로 HTML은 그대로 글자로 보임)
+function mdInline(s) {
+  return s.split(/(`[^`\n]+`)/).map((part, i) => (i % 2
+    ? `<code>${esc(part.slice(1, -1))}</code>`
+    : esc(part).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>'))).join('');
+}
+function md(src) {
+  const out = [];
+  let para = [], list = null, code = null;
+  const flushPara = () => { if (para.length) out.push(`<p>${para.map(mdInline).join('<br>')}</p>`); para = []; };
+  const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map((x) => `<li${x.sub ? ' class="sub"' : ''}>${mdInline(x.text)}</li>`).join('')}</${list.tag}>`); list = null; };
+  for (const line of String(src || '').split('\n')) {
+    if (code) {
+      if (/^\s*```/.test(line)) { out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); code = null; } else code.push(line);
+      continue;
+    }
+    if (/^\s*```/.test(line)) { flushPara(); flushList(); code = []; continue; }
+    const h = line.match(/^#{1,6}\s+(.*)$/);
+    const li = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+    if (h) { flushPara(); flushList(); out.push(`<h5>${mdInline(h[1])}</h5>`); }
+    else if (li) {
+      flushPara();
+      const tag = /\d/.test(li[2]) ? 'ol' : 'ul';
+      const sub = li[1].length >= 2;
+      if (!list || (list.tag !== tag && !sub)) { flushList(); list = { tag, items: [] }; }
+      list.items.push({ text: li[3], sub });
+    } else if (!line.trim()) { flushPara(); flushList(); }
+    else if (list && /^\s{2,}/.test(line)) list.items[list.items.length - 1].text += ' ' + line.trim();
+    else { flushList(); para.push(line); }
+  }
+  if (code) out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+  flushPara(); flushList();
+  return out.join('');
+}
+
 function conversation(r) {
   const log = r.log || [];
   if (!log.some((e) => e.type === 'user')) {
-    return r.resultText ? `<div class="msg-claude">${esc(r.resultText)}</div>` : '';
+    return r.resultText ? `<div class="msg-claude md">${md(r.resultText)}</div>` : '';
   }
   const out = [];
   let lastText = null;
-  const flush = () => { if (lastText) out.push(`<div class="msg-claude">${esc(lastText)}</div>`); lastText = null; };
+  const flush = () => { if (lastText) out.push(`<div class="msg-claude md">${md(lastText)}</div>`); lastText = null; };
   for (const e of log) {
     if (e.type === 'user') { flush(); out.push(`<div class="msg-user">${esc(e.text)}</div>`); }
     if (e.type === 'text') lastText = e.text;
   }
+  // 마지막 요청에 대한 답이 중간 메시지 없이 결과 요약에만 있으면 그걸 보여줌
+  if (!lastText && r.status !== 'running' && out.length && out[out.length - 1].startsWith('<div class="msg-user"')) lastText = r.resultText;
   flush();
   return out.join('');
 }
