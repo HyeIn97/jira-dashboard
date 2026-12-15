@@ -69,19 +69,53 @@ function currentJql() {
   return scope === 'custom' ? $('jql').value.trim() : SCOPES[scope];
 }
 
+let loadSeq = 0;      // 가장 최근 요청만 화면에 반영
+let loadedJql = '';   // 마지막으로 실행한 JQL (입력만 하고 실행하지 않은 JQL은 자동 새로고침에 쓰지 않음)
+let lastLoadAt = 0;
+
 async function load() {
   detailCache.clear();
   const jql = currentJql();
   if (!jql) return;
+  const seq = ++loadSeq;
+  loadedJql = jql;
+  lastLoadAt = Date.now();
   $('content').innerHTML = '<p class="msg">불러오는 중…</p>';
   try {
     const data = await api('/api/issues?jql=' + encodeURIComponent(jql));
+    if (seq !== loadSeq) return;
     state.issues = data.issues;
     fillFilters();
     render();
   } catch (e) {
+    if (seq !== loadSeq) return;
     $('content').innerHTML = `<p class="msg error">불러오기 실패: ${esc(e.message)}</p>`;
     $('stats').innerHTML = '';
+  }
+}
+
+// 다른 탭이나 앱에 있다가 돌아오면 화면을 비우지 않고 조용히 목록만 갱신
+const AUTO_REFRESH_MS = 60 * 1000; // 마지막 조회 후 이 시간이 지났을 때만
+async function autoRefresh() {
+  if (document.hidden || !loadedJql || Date.now() - lastLoadAt < AUTO_REFRESH_MS) return;
+  const seq = ++loadSeq;
+  lastLoadAt = Date.now();
+  try {
+    const data = await api('/api/issues?jql=' + encodeURIComponent(loadedJql));
+    if (seq !== loadSeq) return;
+    // 조회하는 사이 여기서 상태를 바꾼 이슈는 더 최신인 화면 쪽 값을 유지
+    const shown = new Map(state.issues.map((i) => [i.key, i]));
+    state.issues = data.issues.map((i) => {
+      const cur = shown.get(i.key);
+      return cur && Date.parse(cur.updated) > Date.parse(i.updated) ? cur : i;
+    });
+    detailCache.clear();
+    fillFilters();
+    render();
+  } catch {
+    if (seq === loadSeq && state.issues.length) {
+      $('subtitle').textContent = `${SCOPE_LABEL[$('scope').value]} ${state.issues.length}건 · 자동 새로고침 실패`;
+    }
   }
 }
 
@@ -451,6 +485,8 @@ $('jql').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
 ['search', 'fProject', 'fStatus', 'fPriority', 'sort'].forEach((id) =>
   $(id).addEventListener(id === 'search' ? 'input' : 'change', render));
 $('refresh').addEventListener('click', load);
+document.addEventListener('visibilitychange', autoRefresh);
+window.addEventListener('focus', autoRefresh);
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 $('stats').addEventListener('click', (e) => {
   const tab = e.target.closest('.tab');
