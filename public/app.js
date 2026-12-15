@@ -114,7 +114,7 @@ async function autoRefresh() {
     render();
   } catch {
     if (seq === loadSeq && state.issues.length) {
-      $('subtitle').textContent = `${SCOPE_LABEL[$('scope').value]} ${state.issues.length}건 · 자동 새로고침 실패`;
+      $('subtitle').textContent = `${subtitleText()} · 자동 새로고침 실패`;
     }
   }
 }
@@ -124,8 +124,19 @@ function fillSelect(sel, values) {
   sel.innerHTML = '<option value="">전체</option>' + values.map((v) => `<option>${esc(v)}</option>`).join('');
   sel.value = values.includes(prev) ? prev : '';
 }
+// 작업 폴더에 연결된 Jira 프로젝트의 이슈만 (연결이 없거나 "전체 보기"면 모두)
+function scopedIssues() {
+  const projects = window.scopeProjects?.();
+  return projects ? state.issues.filter((i) => projects.includes(i.project)) : state.issues;
+}
+function subtitleText() {
+  const n = scopedIssues().length, all = state.issues.length;
+  return `${SCOPE_LABEL[$('scope').value]} ${n}건${window.scopeProjects?.() ? ` (전체 ${all}건 중 ${window.scopeProjects().join(', ')})` : ''}`;
+}
+
 function fillFilters() {
-  const uniq = (f) => [...new Set(state.issues.map(f).filter(Boolean))];
+  const issues = scopedIssues();
+  const uniq = (f) => [...new Set(issues.map(f).filter(Boolean))];
   fillSelect($('fProject'), uniq((i) => i.project).sort());
   fillSelect($('fStatus'), uniq((i) => i.status).sort());
   fillSelect($('fPriority'), uniq((i) => i.priority).sort((a, b) => prioRank(a) - prioRank(b)));
@@ -136,7 +147,7 @@ const prioRank = (p) => { const i = PRIORITY_ORDER.indexOf(p); return i === -1 ?
 function filtered() {
   const q = $('search').value.trim().toLowerCase();
   const p = $('fProject').value, s = $('fStatus').value, pr = $('fPriority').value;
-  let list = state.issues.filter((i) =>
+  let list = scopedIssues().filter((i) =>
     (!q || i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || (i.reporter || '').toLowerCase().includes(q)) &&
     (!p || i.project === p) && (!s || i.status === s) && (!pr || i.priority === pr));
 
@@ -181,11 +192,16 @@ function resetFilters() {
 // ---------- 렌더 ----------
 function render() {
   renderStats();
-  $('subtitle').textContent = `${SCOPE_LABEL[$('scope').value]} ${state.issues.length}건`;
+  $('subtitle').textContent = subtitleText();
   const list = filtered();
   if (!list.length) {
     $('content').innerHTML = !state.issues.length
       ? emptyState({ icon: 'check', title: '담당 이슈가 없어요', desc: '지금 조회 범위에 해당하는 이슈가 없어요.<br>범위를 바꾸면 완료된 이슈도 볼 수 있어요.' })
+      : !scopedIssues().length
+        ? emptyState({
+            icon: 'check', title: '이 폴더에 연결된 프로젝트의 이슈가 없어요', desc: '다른 프로젝트의 이슈는 전체 보기에서 볼 수 있어요.',
+            action: '<button class="btn small" data-act="showAllProjects">전체 보기</button>',
+          })
       : emptyState({
           icon: 'search', title: '조건에 맞는 이슈가 없어요', desc: '검색어나 필터를 바꿔 보세요.',
           action: hasActiveFilter() ? '<button class="btn small" data-act="resetFilters">필터 초기화</button>' : '',
@@ -196,7 +212,7 @@ function render() {
 }
 
 function renderStats() {
-  const all = state.issues;
+  const all = scopedIssues();
   const tabs = [
     { id: '', label: '전체', n: all.length },
     { id: 'progress', label: '진행 중', n: all.filter((i) => i.statusCategory === 'indeterminate').length },
@@ -472,7 +488,7 @@ document.addEventListener('click', (e) => {
 function setView(v) {
   state.view = v;
   localStorage.setItem('view', v);
-  document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  document.querySelectorAll('.seg [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   if (state.issues.length) render();
 }
 
@@ -487,7 +503,7 @@ $('jql').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
 $('refresh').addEventListener('click', load);
 document.addEventListener('visibilitychange', autoRefresh);
 window.addEventListener('focus', autoRefresh);
-document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+document.querySelectorAll('.seg [data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 $('stats').addEventListener('click', (e) => {
   const tab = e.target.closest('.tab');
   if (!tab) return;
@@ -496,6 +512,7 @@ $('stats').addEventListener('click', (e) => {
 });
 $('content').addEventListener('click', (e) => {
   if (e.target.closest('[data-act="resetFilters"]')) return resetFilters();
+  if (e.target.closest('[data-act="showAllProjects"]')) return window.setShowAllProjects(true);
   const el = e.target.closest('[data-key]');
   if (el) openDetail(el.dataset.key);
 });

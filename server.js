@@ -217,6 +217,35 @@ app.post('/api/issues/:key/transitions', checkKey, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// 내 이슈(완료 포함)가 있는 프로젝트와 건수 (작업 폴더 연결용, 10분 캐시)
+// 하위 이슈도 담당자가 나면 포함됨. 하위 작업은 항상 상위 이슈와 같은 프로젝트
+let projectCache = null;
+app.get('/api/projects', async (req, res, next) => {
+  try {
+    if (!projectCache || Date.now() - projectCache.at > 10 * 60 * 1000) {
+      const map = new Map();
+      let nextPageToken;
+      let seen = 0;
+      do {
+        const page = await jira('/rest/api/3/search/jql', {
+          jql: 'assignee = currentUser()', fields: 'project,status', maxResults: 100, nextPageToken,
+        });
+        for (const i of page.issues) {
+          const p = i.fields.project;
+          const e = map.get(p.key) || { key: p.key, name: p.name, total: 0, open: 0 };
+          e.total++;
+          if (i.fields.status?.statusCategory?.key !== 'done') e.open++;
+          map.set(p.key, e);
+        }
+        seen += page.issues.length;
+        nextPageToken = page.isLast ? undefined : page.nextPageToken;
+      } while (nextPageToken && seen < 5000);
+      projectCache = { at: Date.now(), list: [...map.values()] };
+    }
+    res.json(projectCache.list);
+  } catch (e) { next(e); }
+});
+
 app.use('/api', claudeRouter({ jira, jiraRaw, dataDir: path.join(__dirname, 'data') }));
 
 app.use((err, req, res, _next) => {

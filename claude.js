@@ -86,7 +86,7 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
   const git = async (cwd, ...args) => (await exec('git', args, { cwd, maxBuffer: 10 * 1024 * 1024 })).stdout.trim();
 
   // ---------- 작업 폴더 ----------
-  router.get('/workspaces', (req, res) => res.json(workspaces.map(({ id, name, path: p }) => ({ id, name, path: p }))));
+  router.get('/workspaces', (req, res) => res.json(workspaces.map(({ id, name, path: p, projects = [] }) => ({ id, name, path: p, projects }))));
 
   // macOS Finder 폴더 선택 창을 띄워서 고른 폴더를 작업 폴더로 등록
   router.post('/workspaces/pick', async (req, res) => {
@@ -125,6 +125,30 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
     workspaces.push(ws);
     await saveWorkspaces();
     res.json(ws);
+  }
+
+  // 작업 폴더에 Jira 프로젝트 연결 (프로젝트 키 목록)
+  router.post('/workspaces/:id/projects', async (req, res, next) => {
+    try {
+      const ws = workspaces.find((w) => w.id === req.params.id);
+      if (!ws) return res.status(404).json({ error: '작업 폴더를 찾을 수 없어요' });
+      const projects = req.body?.projects;
+      if (!Array.isArray(projects) || !projects.every((p) => /^[A-Z][A-Z0-9_]*$/.test(p))) {
+        return res.status(400).json({ error: '잘못된 프로젝트 키' });
+      }
+      ws.projects = [...new Set(projects)];
+      await saveWorkspaces();
+      res.json({ id: ws.id, projects: ws.projects });
+    } catch (e) { next(e); }
+  });
+
+  // 이슈의 프로젝트와 작업 폴더가 맞지 않으면 안내 문구를 돌려줌
+  function mismatch(key, ws) {
+    const project = key.split('-')[0].toUpperCase();
+    if (ws.projects?.includes(project)) return null;
+    if (ws.projects?.length) return `${project} 프로젝트는 ${ws.name} 폴더에 연결되어 있지 않아요`;
+    const other = workspaces.find((w) => w.projects?.includes(project));
+    return other ? `${project} 프로젝트는 ${other.name} 폴더에 연결되어 있어요` : null;
   }
 
   router.delete('/workspaces/:id', async (req, res) => {
@@ -200,6 +224,8 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
       const ws = workspaces.find((w) => w.id === req.body?.workspaceId);
       if (!ws) return res.status(400).json({ error: '작업 폴더를 선택해 주세요' });
       const instruction = String(req.body?.instruction || '').slice(0, 4000);
+      const wrong = mismatch(key, ws);
+      if (wrong && req.body?.allowMismatch !== true) return res.status(409).json({ error: wrong });
 
       const busy = [...runs.values()].find((r) => r.status === 'running' && r.workspaceId === ws.id);
       if (busy) return res.status(409).json({ error: `이 폴더에서 ${busy.key} 작업이 이미 진행 중이에요` });

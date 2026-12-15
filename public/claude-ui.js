@@ -32,6 +32,7 @@ async function loadWorkspaces() {
   cl.workspaces = await api('/api/workspaces');
   if (!cl.workspaces.some((w) => w.id === cl.currentWs)) setCurrentWs(cl.workspaces[0]?.id || '');
   renderWsPicker();
+  refreshIssues();
 }
 
 const currentWs = () => cl.workspaces.find((w) => w.id === cl.currentWs);
@@ -40,7 +41,104 @@ function setCurrentWs(id) {
   cl.currentWs = id;
   localStorage.setItem('currentWs', id);
   renderWsPicker();
+  refreshIssues();
   if (cl.mode === 'form') renderClaude();
+}
+
+// ---------- 작업 폴더 ↔ Jira 프로젝트 연결 ----------
+let showAllProjects = localStorage.getItem('showAllProjects') === '1';
+
+// 이슈 목록을 좁힐 프로젝트 키 목록. 좁히지 않을 때는 null
+window.scopeProjects = () => {
+  const projects = currentWs()?.projects;
+  return !showAllProjects && projects?.length ? projects : null;
+};
+window.setShowAllProjects = (on) => {
+  showAllProjects = on;
+  localStorage.setItem('showAllProjects', on ? '1' : '');
+  renderWsPicker();
+  refreshIssues();
+};
+function refreshIssues() {
+  if (!state.issues.length) return;
+  fillFilters();
+  render();
+}
+
+// 이슈와 작업 폴더가 맞지 않으면 안내 문구 (서버의 mismatch 와 같은 규칙)
+function wsMismatch(key, ws) {
+  const project = key.split('-')[0].toUpperCase();
+  if (!ws || ws.projects.includes(project)) return '';
+  if (ws.projects.length) return `${project} 프로젝트는 ${ws.name} 폴더에 연결되어 있지 않아요.`;
+  const other = cl.workspaces.find((w) => w.projects.includes(project));
+  return other ? `${project} 프로젝트는 ${other.name} 폴더에 연결되어 있어요.` : '';
+}
+
+// 고를 수 있는 프로젝트: 내 이슈(완료 포함)가 있는 프로젝트 + 이미 연결된 프로젝트. 연결된 것이 위
+let myProjects = null; // [{ key, name, total, open }], 메뉴를 처음 열 때 불러옴
+function projectChoices(ws) {
+  const map = new Map((myProjects || []).map((p) => [p.key, { ...p }]));
+  for (const i of state.issues) if (!map.has(i.project)) map.set(i.project, { key: i.project, name: i.projectName });
+  for (const k of ws.projects) if (!map.has(k)) map.set(k, { key: k, name: '' });
+  return [...map.values()].map((p) => ({ ...p, linked: ws.projects.includes(p.key) }))
+    .sort((a, b) => b.linked - a.linked || (b.open || 0) - (a.open || 0) || (b.total || 0) - (a.total || 0) || a.key.localeCompare(b.key));
+}
+
+function renderProjectList() {
+  const cur = currentWs();
+  const box = $('wsProjects');
+  if (!cur || !box) return;
+  const all = projectChoices(cur);
+  $('wsProjSearch')?.classList.toggle('hidden', all.length <= 10);
+  const q = ($('wsProjSearch')?.value || '').trim().toLowerCase();
+  const items = all.filter((p) => !q || p.key.toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q));
+  box.innerHTML = items.map((p) => `
+    <label class="ws-proj"><input type="checkbox" data-proj="${esc(p.key)}" ${p.linked ? 'checked' : ''} />
+      <span>${esc(p.key)}</span> <span class="menu-sub">${esc(p.name)}</span>
+      ${p.total ? `<span class="ws-proj-n" title="미완료 / 전체 내 이슈">${p.open} / ${p.total}</span>` : ''}</label>`).join('')
+    || `<div class="menu-msg">${q ? '검색 결과가 없어요' : '내 이슈가 있는 프로젝트가 없어요'}</div>`;
+  if (myProjects === null) box.insertAdjacentHTML('beforeend', '<div class="menu-msg">완료된 이슈의 프로젝트도 불러오는 중…</div>');
+}
+
+let projectsLoading = false;
+async function loadMyProjects() {
+  if (myProjects || projectsLoading) return;
+  projectsLoading = true;
+  try {
+    myProjects = await api('/api/projects');
+  } catch (e) {
+    toast(`프로젝트 목록을 불러오지 못했어요: ${e.message}`, true);
+  } finally {
+    projectsLoading = false;
+  }
+  renderProjectList();
+}
+
+async function toggleProject(ws, project, on) {
+  const before = ws.projects;
+  ws.projects = on ? [...before, project] : before.filter((p) => p !== project);
+  const redraw = () => {
+    const q = $('wsProjSearch')?.value || ''; // 검색어 유지
+    renderWsPicker();
+    if ($('wsProjSearch')) $('wsProjSearch').value = q;
+    openWsMenu();
+    refreshIssues();
+    if (cl.mode === 'form') renderClaude();
+  };
+  redraw();
+  try {
+    await api(`/api/workspaces/${encodeURIComponent(ws.id)}/projects`, { projects: ws.projects });
+  } catch (err) {
+    ws.projects = before;
+    redraw();
+    throw err;
+  }
+}
+
+function openWsMenu() {
+  renderProjectList(); // 이슈 목록이 나중에 불러와지므로 열 때마다 다시 채움
+  loadMyProjects();
+  $('wsMenu').classList.remove('hidden');
 }
 
 const shortPath = (p) => p.replace(/^\/Users\/[^/]+/, '~');
@@ -60,17 +158,32 @@ function renderWsPicker() {
           <span class="menu-sub">${esc(shortPath(w.path))}</span>
         </button>`).join('') || '<div class="menu-msg">등록된 작업 폴더가 없어요</div>'}
       <div class="menu-sep"></div>
+      ${cur ? `<div class="ws-proj-title">"${esc(cur.name)}"에 연결할 Jira 프로젝트 <span class="hint">· 내 이슈가 있는 곳</span></div>
+      <input id="wsProjSearch" class="ws-proj-search hidden" type="search" placeholder="프로젝트 검색" />
+      <div id="wsProjects" class="ws-projects"></div>
+      <div class="menu-sep"></div>` : ''}
       <button class="menu-item" data-wsact="pick">+ Finder에서 폴더 추가</button>
       ${cur ? `<button class="menu-item danger" data-wsact="remove">"${esc(cur.name)}" 목록에서 빼기</button>` : ''}
-    </div>`;
+    </div>
+    ${!cur ? '' : cur.projects.length
+      ? `<div class="seg ws-scope">
+          <button data-wsact="scopeLinked" class="${showAllProjects ? '' : 'active'}" title="${esc(cur.projects.join(', '))}">폴더 이슈만</button>
+          <button data-wsact="scopeAll" class="${showAllProjects ? 'active' : ''}">전체 보기</button>
+        </div>`
+      : '<button class="btn ghost" data-wsact="link">Jira 프로젝트 연결</button>'}`;
 }
 
 $('wsPicker').addEventListener('click', async (e) => {
-  if (e.target.closest('#wsBtn')) return $('wsMenu').classList.toggle('hidden');
+  if (e.target.closest('#wsBtn')) {
+    return $('wsMenu').classList.contains('hidden') ? openWsMenu() : $('wsMenu').classList.add('hidden');
+  }
   const item = e.target.closest('[data-ws]');
   if (item) { setCurrentWs(item.dataset.ws); toast(`작업 폴더: ${currentWs()?.name}`); return; }
   const act = e.target.closest('[data-wsact]')?.dataset.wsact;
   try {
+    if (act === 'link') openWsMenu();
+    if (act === 'scopeLinked') window.setShowAllProjects(false);
+    if (act === 'scopeAll') window.setShowAllProjects(true);
     if (act === 'pick') await pickWorkspace();
     if (act === 'remove') {
       const cur = currentWs();
@@ -80,6 +193,12 @@ $('wsPicker').addEventListener('click', async (e) => {
       await loadWorkspaces();
     }
   } catch (err) { toast(err.message, true); }
+});
+$('wsPicker').addEventListener('input', (e) => { if (e.target.id === 'wsProjSearch') renderProjectList(); });
+$('wsPicker').addEventListener('change', async (e) => {
+  const project = e.target.dataset.proj;
+  if (!project) return;
+  try { await toggleProject(currentWs(), project, e.target.checked); } catch (err) { toast(err.message, true); }
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#wsPicker')) $('wsMenu')?.classList.add('hidden');
@@ -111,6 +230,8 @@ function renderClaude() {
 
 function renderForm(box) {
   const cur = currentWs();
+  const wrong = wsMismatch(cl.key, cur);
+  const typed = $('clInstr')?.value || ''; // 폴더를 바꿔 다시 그려도 입력한 내용 유지
   box.innerHTML = `
     <div class="cl-head">
       <span class="cl-title">Claude 작업 시작</span>
@@ -121,8 +242,9 @@ function renderForm(box) {
            <span class="hint">· 메인 화면 위쪽에서 변경</span></div>`
       : `<div class="cl-ws warn">작업 폴더가 정해지지 않았어요.
            <button class="btn small" data-act="pickWs">Finder에서 선택</button></div>`}
+    ${wrong ? `<p class="cl-warn">⚠️ ${esc(wrong)} 다른 저장소의 코드를 수정하게 될 수 있으니 작업 폴더를 확인해 주세요.</p>` : ''}
     <label class="cl-field"><span>추가 지시 <span class="hint">(선택)</span></span>
-      <textarea id="clInstr" rows="3" placeholder="예: UI는 건드리지 말고 API 응답 처리만 고쳐줘"></textarea>
+      <textarea id="clInstr" rows="3" placeholder="예: UI는 건드리지 말고 API 응답 처리만 고쳐줘">${esc(typed)}</textarea>
     </label>
     <p class="cl-note">브랜치 <code>feature/${esc(cl.key)}</code>에서 작업하고 로컬에 커밋까지만 해요. push는 하지 않아요.</p>
     <div class="cl-actions"><button class="btn small primary" data-act="start" ${cur ? '' : 'disabled'}>시작</button></div>`;
@@ -309,8 +431,10 @@ $('dClaude').addEventListener('click', async (e) => {
     if (act === 'start') {
       const workspaceId = cl.currentWs;
       if (!workspaceId) return toast('메인 화면 위쪽에서 작업 폴더를 먼저 골라 주세요', true);
+      const wrong = wsMismatch(cl.key, currentWs());
+      if (wrong && !confirm(`${wrong}\n\n그래도 ${currentWs().name} 폴더에서 ${cl.key} 작업을 시작할까요?`)) return;
       e.target.disabled = true;
-      const run = await api('/api/runs', { key: cl.key, workspaceId, instruction: $('clInstr').value });
+      const run = await api('/api/runs', { key: cl.key, workspaceId, instruction: $('clInstr').value, allowMismatch: !!wrong });
       showRun(run.id);
     }
     if (act === 'continue') {

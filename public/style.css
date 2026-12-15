@@ -75,7 +75,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .ws-btn:hover { border-color: var(--faint); }
 .ws-btn svg { width: 16px; height: 16px; color: var(--muted); flex-shrink: 0; }
 .ws-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-menu { top: 42px; min-width: 280px; max-height: 360px; overflow: auto; }
+.ws-menu { top: 42px; min-width: 360px; max-height: min(520px, 70vh); overflow: auto; }
 .ws-item.on .ws-name { font-weight: 600; }
 .ws-item .menu-sub { padding-left: 0; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 0; }
@@ -300,3 +300,16 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   #search { width: auto; flex: 1; }
   .item .side .status { display: none; }
 }
+
+/* 작업 폴더 ↔ Jira 프로젝트 연결 */
+.ws-picker { display: flex; align-items: center; gap: 8px; }
+.ws-picker .seg button, .ws-picker > .btn { white-space: nowrap; }
+.ws-proj-title { padding: 6px 10px 2px; color: var(--faint); font-size: 12px; }
+.ws-projects { max-height: 220px; overflow: auto; }
+.ws-proj { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.ws-proj:hover { background: var(--hover); }
+.ws-proj input { height: auto; margin: 0; }
+.ws-proj-search { width: calc(100% - 12px); height: 30px; margin: 4px 6px 6px; font-size: 13px; }
+.ws-proj-n { margin-left: auto; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; padding-left: 12px; white-space: nowrap; }
+.ws-proj > span:first-of-type { white-space: nowrap; }
+.ws-proj .menu-sub { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
