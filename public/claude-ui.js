@@ -167,12 +167,55 @@ function renderRun(box) {
     <div class="cl-chat">${conversation(r)}</div>
     ${followUp}
     <h4 class="cl-h">커밋</h4>${commits}${uncommitted}
-    ${r.diffStat ? `<details><summary>변경 파일</summary><pre class="cl-pre">${esc(r.diffStat)}</pre></details>` : ''}
+    ${r.diffStat ? '<details id="clDiff"><summary>코드 변경 내용 보기</summary><div class="df-body"></div></details>' : ''}
     <details><summary>진행 로그</summary>${log}</details>
     <h4 class="cl-h">결과를 확인했으면 Jira 상태 변경</h4>${applied}`;
 
   if (!r.applied) loadTransitionOptions();
 }
+
+// ---------- 코드 변경 내용 ----------
+const DIFF_LABEL = { added: '추가', deleted: '삭제', renamed: '이름 변경', modified: '수정' };
+const DIFF_AUTO_OPEN = 300; // 이보다 긴 파일은 접어 둠
+
+async function loadDiff(details) {
+  const body = details.querySelector('.df-body');
+  if (details.dataset.state) return; // 이미 불러왔거나 불러오는 중
+  details.dataset.state = 'loading';
+  body.innerHTML = '<p class="cl-note">불러오는 중…</p>';
+  try {
+    const { files } = await api(`/api/runs/${encodeURIComponent(cl.run.id)}/diff`);
+    body.innerHTML = renderDiff(files);
+  } catch (e) {
+    delete details.dataset.state; // 접었다 펴면 다시 시도
+    body.innerHTML = `<p class="cl-warn">${esc(e.message)}</p>`;
+  }
+}
+
+function renderDiff(files) {
+  if (!files.length) return '<p class="cl-note">변경된 코드가 없어요.</p>';
+  const sum = (k) => files.reduce((a, f) => a + f[k], 0);
+  return `<p class="cl-note">파일 ${files.length}개 · <span class="df-plus">+${sum('added')}</span> <span class="df-minus">−${sum('deleted')}</span></p>`
+    + files.map(diffFile).join('');
+}
+
+function diffFile(f) {
+  const rows = f.lines.map((l) => `<tr class="df-${l.t}"><td class="df-no">${l.o ?? ''}</td><td class="df-no">${l.n ?? ''}</td><td class="df-code">${esc(l.s)}</td></tr>`).join('');
+  const empty = f.binary ? '이미지 같은 바이너리 파일이라 내용을 표시하지 않아요.' : '내용 변경은 없어요.';
+  return `
+    <details class="df-file" ${f.lines.length <= DIFF_AUTO_OPEN ? 'open' : ''}>
+      <summary><span class="df-path">${f.oldPath ? `${esc(f.oldPath)} → ` : ''}${esc(f.path)}</span>
+        <span class="df-tag">${DIFF_LABEL[f.status]}</span>
+        <span class="df-plus">+${f.added}</span> <span class="df-minus">−${f.deleted}</span></summary>
+      ${rows ? `<div class="df-scroll"><table class="df-table"><tbody>${rows}</tbody></table></div>` : f.truncated ? '' : `<p class="cl-note">${empty}</p>`}
+      ${f.truncated ? '<p class="cl-warn">변경이 많아서 일부만 표시했어요. 전체는 에디터에서 확인해 주세요.</p>' : ''}
+    </details>`;
+}
+
+// toggle 이벤트는 버블링되지 않아서 캡처 단계에서 받음
+$('dClaude').addEventListener('toggle', (e) => {
+  if (e.target.id === 'clDiff' && e.target.open) loadDiff(e.target);
+}, true);
 
 // 로그에서 대화만 추림: 내 요청 + 각 요청에 대한 Claude의 마지막 응답
 function conversation(r) {

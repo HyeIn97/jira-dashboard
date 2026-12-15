@@ -7,6 +7,7 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { issueSections } from './issue-content.js';
+import { parseDiff } from './diff.js';
 
 const exec = promisify(execFile);
 const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
@@ -158,6 +159,27 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
     res.json({ ...publicRun(run), log: run.log });
   });
 
+  // 작업이 커밋한 코드 변경 내용 (시작 지점 → 작업이 끝난 시점의 커밋)
+  router.get('/runs/:id/diff', async (req, res, next) => {
+    const run = runs.get(req.params.id);
+    if (!run) return res.status(404).json({ error: '작업을 찾을 수 없어요' });
+    try {
+      const { stdout } = await exec('git', [
+        '-c', 'core.quotepath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '-M',
+        '--src-prefix=a/', '--dst-prefix=b/', `${run.baseSha}..${run.headSha || run.branch}`, '--',
+      ], { cwd: run.cwd, maxBuffer: 20 * 1024 * 1024 });
+      res.json({ files: parseDiff(stdout) });
+    } catch (e) {
+      if (e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+        return res.status(413).json({ error: '변경 내용이 너무 커서 여기서 볼 수 없어요. 에디터에서 확인해 주세요.' });
+      }
+      if (e.code === 128 || e.code === 'ENOENT') {
+        return res.status(404).json({ error: '변경 내용을 찾을 수 없어요. 작업 폴더나 커밋이 지워졌을 수 있어요.' });
+      }
+      next(e);
+    }
+  });
+
   // 진행 로그 실시간 전송 (Server-Sent Events)
   router.get('/runs/:id/events', (req, res) => {
     const run = runs.get(req.params.id);
@@ -299,6 +321,7 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
         // 커밋 / 변경 파일은 처음 시작 지점부터 누적
         run.commits = (await git(cwd, 'log', '--format=%h%x09%s', `${baseSha}..HEAD`))
           .split('\n').filter(Boolean).map((l) => { const [sha, ...m] = l.split('\t'); return { sha, subject: m.join('\t') }; });
+        run.headSha = await git(cwd, 'rev-parse', 'HEAD');
         run.diffStat = await git(cwd, 'diff', '--stat', `${baseSha}..HEAD`);
         run.uncommitted = await git(cwd, 'status', '--porcelain');
       } catch (e) { addLog(run, 'error', `git 결과 확인 실패: ${e.message}`); }

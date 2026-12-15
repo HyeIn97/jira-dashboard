@@ -252,6 +252,26 @@ code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 
+/* 코드 변경 내용 */
+.df-file { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.df-file > summary { padding: 8px 12px; background: var(--hover); overflow-wrap: anywhere; }
+.df-file > .cl-note, .df-file > .cl-warn { margin: 8px 12px; }
+.df-path { color: var(--text); font-family: ui-monospace, monospace; }
+.df-tag { margin: 0 6px; color: var(--faint); }
+.df-plus { color: var(--green); }
+.df-minus { color: var(--red); }
+.df-scroll { overflow: auto; max-height: 60vh; }
+.df-table { border-collapse: collapse; min-width: 100%; font: 12px/1.55 ui-monospace, monospace; }
+.df-table td { padding: 0 8px; vertical-align: top; }
+.df-no { color: var(--faint); text-align: right; user-select: none; min-width: 36px; }
+.df-code { width: 100%; white-space: pre; tab-size: 4; }
+.df-add { background: color-mix(in srgb, var(--green) 14%, transparent); }
+.df-del { background: color-mix(in srgb, var(--red) 14%, transparent); }
+.df-add .df-code::before { content: '+ '; color: var(--green); }
+.df-del .df-code::before { content: '- '; color: var(--red); }
+.df-ctx .df-code::before { content: '  '; }
+.df-hunk td, .df-note td { color: var(--faint); background: var(--hover); }
+
 /* 상세 창 전체 화면: 화면 가운데 큰 창, 왼쪽 이슈 내용 / 오른쪽 Claude 작업 */
 .drawer-btns { display: flex; gap: 2px; }
 .drawer.full {

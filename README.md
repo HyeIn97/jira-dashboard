@@ -7,7 +7,7 @@
 - 내 담당 이슈 목록 / 보드 보기, 검색, 필터(프로젝트·상태·우선순위·JQL)
 - 이슈 상세: 설명, 커스텀 텍스트 필드, 댓글, 첨부 이미지(크게 보기)
 - 상태 변경 (Jira 워크플로 전환)
-- Claude Code 자동 작업: `feature/<이슈키>` 브랜치에서 수정 → 로컬 커밋 → 대화로 추가 요청 → 확인 후 Jira 반영
+- Claude Code 자동 작업: `feature/<이슈키>` 브랜치에서 수정 → 로컬 커밋 → 코드 변경 내용 확인 → 대화로 추가 요청 → 확인 후 Jira 반영
 
 ## 요구 사항
 - Node.js 20.6 이상 (권장 24)
@@ -31,7 +31,7 @@ API 토큰은 https://id.atlassian.com/manage-profile/security/api-tokens 에서
 1. 메인 화면 검색창 옆 📁 버튼에서 작업 폴더(git 저장소)를 한 번 선택 — 브라우저에 기억
 2. 이슈 상세 → "Claude로 작업 시작" → 서버가 `feature/<이슈키>` 브랜치를 만들고(있으면 이어서) Claude Code를 헤드리스로 실행
 3. Claude가 코드 수정 → 빌드/테스트 → 로컬 커밋 (`<이슈키>: <변경 요약>`)
-4. 결과(요약, 커밋, 변경 파일)를 확인하고, 필요하면 대화로 이어서 요청
+4. 결과(요약, 커밋, 코드 변경 내용)를 확인하고, 필요하면 대화로 이어서 요청
 5. "Jira 반영"으로 상태 변경
 
 안전 장치
@@ -44,6 +44,7 @@ API 토큰은 https://id.atlassian.com/manage-profile/security/api-tokens 에서
 - `server.js` — Express. Jira REST API 프록시 (토큰은 서버에만 존재)
 - `issue-content.js` — 설명·커스텀 필드 등 이슈 본문 정리
 - `claude.js` — 작업 폴더, Claude Code 실행, 실행 기록
+- `diff.js` — git diff 결과를 화면용으로 변환
 - `public/` — 빌드 없는 HTML/CSS/JS 프론트엔드
 
 ## 보안
