@@ -142,6 +142,33 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
     } catch (e) { next(e); }
   });
 
+  // 새 작업 브랜치를 만들 기준 브랜치 후보. key 를 주면 그 이슈 브랜치가 이미 있는지도 알려줌
+  async function branchInfo(ws, key) {
+    const list = async (ns) => (await git(ws.path, 'for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', ns))
+      .split('\n').filter((b) => b && !b.endsWith('/HEAD') && !b.includes('/HEAD ') && b !== 'origin');
+    const local = await list('refs/heads');
+    const remote = (await list('refs/remotes')).filter((b) => b.includes('/'));
+    const originHead = await git(ws.path, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD').catch(() => '');
+    const originName = originHead.replace(/^origin\//, '');
+    const suggested = ws.baseBranch && [...local, ...remote].includes(ws.baseBranch) ? ws.baseBranch
+      : local.includes(originName) ? originName : originHead || local[0] || '';
+    return {
+      local, remote, suggested,
+      saved: ws.baseBranch || null,
+      current: await git(ws.path, 'rev-parse', '--abbrev-ref', 'HEAD'),
+      existing: key ? local.includes(`feature/${key}`) : false,
+    };
+  }
+
+  router.get('/workspaces/:id/branches', async (req, res, next) => {
+    try {
+      const ws = workspaces.find((w) => w.id === req.params.id);
+      if (!ws) return res.status(404).json({ error: '작업 폴더를 찾을 수 없어요' });
+      const key = String(req.query.key || '');
+      res.json(await branchInfo(ws, /^[A-Z][A-Z0-9_]*-\d+$/i.test(key) ? key : ''));
+    } catch (e) { next(e); }
+  });
+
   // 이슈의 프로젝트와 작업 폴더가 맞지 않으면 안내 문구를 돌려줌
   function mismatch(key, ws) {
     const project = key.split('-')[0].toUpperCase();
@@ -240,10 +267,20 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
       const issue = await jira(`/rest/api/3/issue/${key}`, { expand: 'renderedFields' });
       const branch = `feature/${key}`;
 
-      // 브랜치 준비: 있으면 이어서, 없으면 현재 위치에서 새로 생성
+      // 브랜치 준비: 있으면 이어서, 없으면 기준 브랜치에서 새로 생성 (지금 있는 브랜치와 상관없이)
       const fromBranch = await git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD');
       const exists = await git(cwd, 'branch', '--list', branch);
-      await git(cwd, 'switch', ...(exists ? [branch] : ['-c', branch]));
+      let baseBranch = null;
+      if (!exists) {
+        baseBranch = String(req.body?.baseBranch || '').trim();
+        if (!baseBranch) return res.status(400).json({ error: '새 브랜치를 만들 기준 브랜치를 선택해 주세요' });
+        const ok = !baseBranch.startsWith('-')
+          && await git(cwd, 'rev-parse', '--verify', '--quiet', `${baseBranch}^{commit}`).then(() => true, () => false);
+        if (!ok) return res.status(400).json({ error: `기준 브랜치를 찾을 수 없어요: ${baseBranch}` });
+        if (ws.baseBranch !== baseBranch) { ws.baseBranch = baseBranch; await saveWorkspaces(); } // 폴더별로 기억
+      }
+      // --no-track: origin/... 에서 만들어도 원격 브랜치를 추적하지 않게 (실수로 push 되는 것 방지)
+      await git(cwd, 'switch', ...(exists ? [branch] : ['--no-track', '-c', branch, baseBranch]));
       const baseSha = await git(cwd, 'rev-parse', 'HEAD');
 
       const run = {
@@ -255,6 +292,7 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
         cwd,
         branch,
         fromBranch,
+        baseBranch,
         branchExisted: !!exists,
         baseSha,
         instruction,
@@ -264,7 +302,9 @@ export function claudeRouter({ jira, jiraRaw, dataDir }) {
         listeners: new Set(),
       };
       runs.set(run.id, run);
-      addLog(run, 'info', `${ws.name} · ${exists ? '기존' : '새'} 브랜치 ${branch} (${fromBranch}에서)`);
+      addLog(run, 'info', exists
+        ? `${ws.name} · 기존 브랜치 ${branch}에서 이어서 작업`
+        : `${ws.name} · ${baseBranch}에서 새 브랜치 ${branch} 생성`);
 
       addLog(run, 'user', instruction ? `이슈 처리 요청\n추가 지시: ${instruction}` : '이슈 처리 요청');
       const images = await downloadImages(key, issue, run);

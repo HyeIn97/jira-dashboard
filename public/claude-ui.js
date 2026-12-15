@@ -228,10 +228,47 @@ function renderClaude() {
     </div>`;
 }
 
+// 기준 브랜치 정보 (폴더 + 이슈별로 한 번 불러옴)
+const branchCache = new Map();
+async function loadBranches(ws, key) {
+  const id = `${ws.id}|${key}`;
+  if (branchCache.has(id)) return;
+  branchCache.set(id, null);
+  try {
+    branchCache.set(id, await api(`/api/workspaces/${encodeURIComponent(ws.id)}/branches?key=${encodeURIComponent(key)}`));
+  } catch (e) {
+    branchCache.set(id, { error: e.message });
+  }
+  if (cl.mode === 'form' && cl.key === key && currentWs()?.id === ws.id) renderClaude();
+}
+
+function branchField(ws, key) {
+  const info = branchCache.get(`${ws.id}|${key}`);
+  if (!info) { loadBranches(ws, key); return '<p class="cl-note">브랜치 확인 중…</p>'; }
+  if (info.error) return `<p class="cl-warn">브랜치 목록을 불러오지 못했어요: ${esc(info.error)}</p>`;
+  if (info.existing) {
+    return `<p class="cl-note">브랜치 <code>feature/${esc(key)}</code>가 이미 있어서 그 브랜치에서 이어서 작업해요.</p>`;
+  }
+  const prev = $('clBase')?.value; // 다시 그려도 고른 값 유지
+  const pick = prev || info.suggested;
+  const opt = (b) => `<option ${b === pick ? 'selected' : ''}>${esc(b)}</option>`;
+  return `
+    <label class="cl-field"><span>기준 브랜치 <span class="hint">· 여기서 <code>feature/${esc(key)}</code>를 새로 만들어요. 폴더별로 기억해요</span></span>
+      <select id="clBase">
+        <optgroup label="로컬 브랜치">${info.local.map(opt).join('')}</optgroup>
+        ${info.remote.length ? `<optgroup label="원격 브랜치">${info.remote.map(opt).join('')}</optgroup>` : ''}
+      </select>
+    </label>
+    ${info.saved ? '' : '<p class="cl-note">이 폴더는 아직 기준 브랜치가 정해지지 않아서 원격 기본 브랜치를 골라 뒀어요. 맞는지 확인해 주세요.</p>'}
+    <p class="cl-note">지금 폴더는 <code>${esc(info.current)}</code> 브랜치에 있어요. 어느 브랜치에 있든 기준 브랜치에서 새로 만들어요.</p>`;
+}
+
 function renderForm(box) {
   const cur = currentWs();
   const wrong = wsMismatch(cl.key, cur);
   const typed = $('clInstr')?.value || ''; // 폴더를 바꿔 다시 그려도 입력한 내용 유지
+  const info = cur && branchCache.get(`${cur.id}|${cl.key}`);
+  const ready = cur && info && !info.error;
   box.innerHTML = `
     <div class="cl-head">
       <span class="cl-title">Claude 작업 시작</span>
@@ -243,11 +280,12 @@ function renderForm(box) {
       : `<div class="cl-ws warn">작업 폴더가 정해지지 않았어요.
            <button class="btn small" data-act="pickWs">Finder에서 선택</button></div>`}
     ${wrong ? `<p class="cl-warn">⚠️ ${esc(wrong)} 다른 저장소의 코드를 수정하게 될 수 있으니 작업 폴더를 확인해 주세요.</p>` : ''}
+    ${cur ? branchField(cur, cl.key) : ''}
     <label class="cl-field"><span>추가 지시 <span class="hint">(선택)</span></span>
       <textarea id="clInstr" rows="3" placeholder="예: UI는 건드리지 말고 API 응답 처리만 고쳐줘">${esc(typed)}</textarea>
     </label>
     <p class="cl-note">브랜치 <code>feature/${esc(cl.key)}</code>에서 작업하고 로컬에 커밋까지만 해요. push는 하지 않아요.</p>
-    <div class="cl-actions"><button class="btn small primary" data-act="start" ${cur ? '' : 'disabled'}>시작</button></div>`;
+    <div class="cl-actions"><button class="btn small primary" data-act="start" ${ready ? '' : 'disabled'}>시작</button></div>`;
 }
 
 function renderRun(box) {
@@ -417,6 +455,7 @@ $('dClaude').addEventListener('click', async (e) => {
   if (!act) return;
   try {
     if (act === 'new') {
+      branchCache.clear();
       closeStream();
       await loadWorkspaces();
       cl.mode = 'form';
@@ -434,7 +473,9 @@ $('dClaude').addEventListener('click', async (e) => {
       const wrong = wsMismatch(cl.key, currentWs());
       if (wrong && !confirm(`${wrong}\n\n그래도 ${currentWs().name} 폴더에서 ${cl.key} 작업을 시작할까요?`)) return;
       e.target.disabled = true;
-      const run = await api('/api/runs', { key: cl.key, workspaceId, instruction: $('clInstr').value, allowMismatch: !!wrong });
+      const baseBranch = $('clBase')?.value;
+      const run = await api('/api/runs', { key: cl.key, workspaceId, instruction: $('clInstr').value, allowMismatch: !!wrong, baseBranch });
+      for (const k of branchCache.keys()) if (k.startsWith(`${workspaceId}|`)) branchCache.delete(k); // 브랜치/기억값이 바뀜
       showRun(run.id);
     }
     if (act === 'continue') {

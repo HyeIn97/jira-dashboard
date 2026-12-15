@@ -313,3 +313,4 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .ws-proj-n { margin-left: auto; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; padding-left: 12px; white-space: nowrap; }
 .ws-proj > span:first-of-type { white-space: nowrap; }
 .ws-proj .menu-sub { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clBase { height: 34px; }
