@@ -341,3 +341,8 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .run-line b { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; flex-shrink: 0; }
 .run-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .run-item .menu-sub { padding-left: 0; }
+
+/* 상세 창이 열린 동안 뒤 페이지 스크롤 막기 (스크롤바가 사라져도 화면이 옆으로 밀리지 않게 자리 유지) */
+html { scrollbar-gutter: stable; }
+html.drawer-open { overflow: hidden; }
+.drawer, .claude { overscroll-behavior: contain; }

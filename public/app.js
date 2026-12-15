@@ -272,6 +272,7 @@ function closeDetail() {
   window.onDetailClose?.();
   $('drawer').classList.add('hidden');
   $('backdrop').classList.add('hidden');
+  document.documentElement.classList.remove('drawer-open');
 }
 
 async function openDetail(key) {
@@ -279,6 +280,7 @@ async function openDetail(key) {
   const issue = state.issues.find((i) => i.key === key);
   $('drawer').classList.remove('hidden');
   $('backdrop').classList.remove('hidden');
+  document.documentElement.classList.add('drawer-open'); // 상세 창이 열린 동안 뒤 목록은 스크롤되지 않게
   $('dKey').textContent = `${key} ↗`;
   $('dKey').href = `${state.baseUrl}/browse/${encodeURIComponent(key)}`;
   $('dTitle').textContent = issue?.summary || '';
@@ -409,6 +411,7 @@ function renderDetailBody(d) {
       </div>`).join('');
   setDetailFrame(`<!DOCTYPE html><html><head><meta charset="utf-8">
     <base href="${location.origin}/" target="_blank"><style>
+      html{overscroll-behavior:contain}
       body{font:14px/1.7 -apple-system,"Apple SD Gothic Neo",sans-serif;color:#27272a;padding:0 0 48px;margin:0}
       /* 섹션: 회색 배경 위 흰 카드 + 색 있는 제목 띠 */
             /* 섹션 사이: 얇은 디바이더 */
