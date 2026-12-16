@@ -464,3 +464,12 @@ html.drawer-open { overflow: hidden; }
   .side > .due-box { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; max-height: 360px; margin-bottom: 0; overflow-y: auto; }
   .side .due-col + .due-col { border-left: 0; border-top: 1px solid var(--line); padding-top: 14px; }
 }
+
+/* 새 소식: 제목 왼쪽 점 + 무엇이 바뀌었는지 */
+.item, .card { position: relative; }
+.has-news::before { content: ""; position: absolute; left: 7px; top: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.card.has-news::before { left: 5px; top: 22px; width: 6px; height: 6px; }
+.has-news .title { font-weight: 700; }
+.meta .news { color: var(--accent); font-weight: 600; }
+.tab.new .n { color: var(--accent); font-weight: 600; }
+.tabs .sm-link { align-self: center; }

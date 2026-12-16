@@ -173,6 +173,7 @@ app.get('/api/issues/:key', checkKey, async (req, res, next) => {
     const p = i.fields.parent;
     res.json({
       key: i.key,
+      updated: i.fields.updated,
       summary: i.fields.summary,
       status: i.fields.status?.name,
       statusCategory: i.fields.status?.statusCategory?.key,
@@ -198,6 +199,42 @@ app.get('/api/issues/:key', checkKey, async (req, res, next) => {
         };
       }),
     });
+  } catch (e) { next(e); }
+});
+
+// 최근 내 담당 이슈에 다른 사람이 단 댓글과 바꾼 상태. 내가 마지막으로 손댄 뒤의 것만 (그 전 것은 이미 본 것으로 침)
+const NEWS_DAYS = 30;
+let myId = null;
+app.get('/api/news', async (req, res, next) => {
+  try {
+    myId ||= (await jira('/rest/api/3/myself')).accountId;
+    const from = Date.now() - NEWS_DAYS * 24 * 60 * 60 * 1000;
+    const out = {};
+    let nextPageToken;
+    do {
+      const page = await jira('/rest/api/3/search/jql', {
+        jql: `assignee = currentUser() AND updated >= -${NEWS_DAYS}d ORDER BY updated DESC`,
+        fields: 'comment',
+        expand: 'changelog',
+        maxResults: 100,
+        nextPageToken,
+      });
+      for (const i of page.issues) {
+        const comments = (i.fields.comment?.comments || []).map((c) => ({ type: 'comment', at: c.created, author: c.author }));
+        const changes = (i.changelog?.histories || []).map((h) => {
+          const s = h.items.find((x) => x.field === 'status');
+          return { type: s ? 'status' : 'other', at: h.created, author: h.author, from: s?.fromString, to: s?.toString };
+        });
+        const events = [...comments, ...changes].map((e) => ({ ...e, ms: Date.parse(e.at) })).sort((a, b) => a.ms - b.ms);
+        const mineAt = events.findLast((e) => e.author?.accountId === myId)?.ms || 0;
+        const list = events.filter((e) => e.type !== 'other' && e.ms > Math.max(mineAt, from));
+        if (list.length) {
+          out[i.key] = list.map((e) => ({ type: e.type, at: new Date(e.ms).toISOString(), by: e.author?.displayName, from: e.from, to: e.to }));
+        }
+      }
+      nextPageToken = page.isLast ? undefined : page.nextPageToken;
+    } while (nextPageToken);
+    res.json(out);
   } catch (e) { next(e); }
 });
 

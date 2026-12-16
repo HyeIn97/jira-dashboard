@@ -11,7 +11,7 @@ const state = {
   issues: [],
   baseUrl: '',
   view: localStorage.getItem('view') || 'list',
-  quick: '', // 요약 탭 빠른 필터: '', 'progress', 'soon', 'over'
+  quick: '', // 요약 탭 빠른 필터: '', 'news', 'progress', 'soon', 'over'
 };
 
 const $ = (id) => document.getElementById(id);
@@ -81,6 +81,7 @@ async function load() {
   loadedJql = jql;
   lastLoadAt = Date.now();
   $('content').innerHTML = '<p class="msg">불러오는 중…</p>';
+  loadNews();
   try {
     const data = await api('/api/issues?jql=' + encodeURIComponent(jql));
     if (seq !== loadSeq) return;
@@ -101,6 +102,7 @@ async function autoRefresh() {
   const seq = ++loadSeq;
   lastLoadAt = Date.now();
   loadSummary();
+  loadNews();
   try {
     const data = await api('/api/issues?jql=' + encodeURIComponent(loadedJql));
     if (seq !== loadSeq) return;
@@ -152,6 +154,7 @@ function filtered() {
     (!q || i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || (i.reporter || '').toLowerCase().includes(q) || (i.assignee || '').toLowerCase().includes(q)) &&
     (!p || i.project === p) && (!s || i.status === s) && (!pr || i.priority === pr));
 
+  if (state.quick === 'news') list = list.filter((i) => hasNews(i) || news.hold.has(i.key));
   if (state.quick === 'over') list = list.filter((i) => dueClass(i) === 'over');
   if (state.quick === 'soon') list = list.filter((i) => dueClass(i) === 'soon');
   if (state.quick === 'progress') list = list.filter((i) => i.statusCategory === 'indeterminate');
@@ -203,6 +206,8 @@ function render() {
             icon: 'check', title: '이 폴더에 연결된 프로젝트의 이슈가 없어요', desc: '다른 프로젝트의 이슈는 전체 보기에서 볼 수 있어요.',
             action: '<button class="btn small" data-act="showAllProjects">전체 보기</button>',
           })
+      : state.quick === 'news' && !news.error && !scopedIssues().some(hasNews)
+        ? emptyState({ icon: 'chat', title: '새 소식이 없어요', desc: '다른 사람이 댓글을 달거나 상태를 바꾸면 여기에 모여요.' })
       : emptyState({
           icon: 'search', title: '조건에 맞는 이슈가 없어요', desc: '검색어나 필터를 바꿔 보세요.',
           action: hasActiveFilter() ? '<button class="btn small" data-act="resetFilters">필터 초기화</button>' : '',
@@ -216,14 +221,15 @@ function renderStats() {
   const all = scopedIssues();
   const tabs = [
     { id: '', label: '전체', n: all.length },
+    { id: 'news', label: '새 소식', n: news.error ? '!' : all.filter(hasNews).length, cls: 'new', tip: news.error && `새 소식을 불러오지 못했어요: ${news.error}` },
     { id: 'progress', label: '진행 중', n: all.filter((i) => i.statusCategory === 'indeterminate').length },
     { id: 'soon', label: '마감 임박', n: all.filter((i) => dueClass(i) === 'soon').length, cls: 'soon' },
     { id: 'over', label: '마감 초과', n: all.filter((i) => dueClass(i) === 'over').length, cls: 'warn' },
   ];
   $('stats').innerHTML = tabs.map((t) => `
-    <button class="tab ${t.n ? t.cls || '' : ''} ${state.quick === t.id ? 'active' : ''}" data-quick="${t.id}">
+    <button class="tab ${t.n ? t.cls || '' : ''} ${state.quick === t.id ? 'active' : ''}" data-quick="${t.id}" title="${esc(t.tip || '')}">
       ${t.label}<span class="n">${t.n}</span>
-    </button>`).join('');
+    </button>`).join('') + (state.quick === 'news' && all.some(hasNews) ? '<button class="sm-link" data-act="readAll">모두 읽음</button>' : '');
 }
 
 const statusEl = (i) => `<span class="status ${esc(i.statusCategory)}" title="${esc(i.status)}"><span class="st-text">${esc(i.status)}</span></span>`;
@@ -240,13 +246,14 @@ function renderList(list) {
     <div class="list-head"><div class="main">이슈</div><div class="side">
       <span class="who rep">작성자</span><span class="who">담당자</span><span class="prio"></span><span class="st-col">상태</span><span class="due">마감</span>
     </div></div>${list.map((i) => `
-    <div class="item" data-key="${esc(i.key)}">
+    <div class="item ${hasNews(i) ? 'has-news' : ''}" data-key="${esc(i.key)}">
       <div class="main">
         <div class="title">${esc(i.summary)}</div>
         <div class="meta">
           ${icon(i.typeIcon, i.type)}<span class="key">${esc(i.key)}</span>
           ${i.parent ? `<span>· ${esc(i.parent.summary || i.parent.key)}</span>` : ''}
           <span>· ${relTime(i.updated)} 업데이트</span>
+          ${newsEl(i)}
         </div>
       </div>
       <div class="side">
@@ -264,9 +271,10 @@ function renderBoard(list) {
   return `<div class="board">${cats.map((c) => {
     const items = list.filter((i) => i.statusCategory === c);
     return `<div class="col"><h3>${CATEGORY_LABEL[c]}<span class="n">${items.length}</span></h3>${items.length ? '' : '<div class="col-empty">이슈 없음</div>'}${items.map((i) => `
-      <div class="card" data-key="${esc(i.key)}">
+      <div class="card ${hasNews(i) ? 'has-news' : ''}" data-key="${esc(i.key)}">
         <div class="title">${esc(i.summary)}</div>
         <div class="meta reporter-line">${i.reporter ? `${reporterEl(i)}<span>·</span>` : ''}${assigneeEl(i)}</div>
+        ${hasNews(i) ? `<div class="meta reporter-line">${newsEl(i)}</div>` : ''}
         <div class="foot">
           <span class="meta">${icon(i.typeIcon, i.type)}<span class="key">${esc(i.key)}</span>${icon(i.priorityIcon, i.priority)}</span>
           ${dueEl(i)}
@@ -366,6 +374,7 @@ async function loadDetailBody(key, force = false) {
     const d = await fetchDetail(key, force);
     if (openKey !== key) return; // 그 사이 다른 이슈를 열었으면 무시
     renderDetailBody(d);
+    markSeen(d.key, d.updated);
   } catch (e) {
     if (openKey !== key) return;
     showBodyState(emptyState({
@@ -624,9 +633,11 @@ document.addEventListener('visibilitychange', autoRefresh);
 window.addEventListener('focus', autoRefresh);
 document.querySelectorAll('.seg [data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 $('stats').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="readAll"]')) return markAllSeen(scopedIssues());
   const tab = e.target.closest('.tab');
   if (!tab) return;
   state.quick = tab.dataset.quick;
+  news.hold = new Set(state.quick === 'news' ? scopedIssues().filter(hasNews).map((i) => i.key) : []);
   render();
 });
 $('content').addEventListener('click', (e) => {
