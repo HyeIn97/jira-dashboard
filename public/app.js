@@ -100,6 +100,7 @@ async function autoRefresh() {
   if (document.hidden || !loadedJql || Date.now() - lastLoadAt < AUTO_REFRESH_MS) return;
   const seq = ++loadSeq;
   lastLoadAt = Date.now();
+  loadSummary();
   try {
     const data = await api('/api/issues?jql=' + encodeURIComponent(loadedJql));
     if (seq !== loadSeq) return;
@@ -515,6 +516,7 @@ async function applyTransition(tid) {
     if (issue) Object.assign(issue, { status: r.status, statusCategory: r.statusCategory, updated: r.updated });
     fillFilters();
     render();
+    loadSummary();
     if (key === openKey) {
       btn.innerHTML = `${statusEl(r)}<span class="caret">▾</span>`;
       toast(`${key} → ${r.status}`);
@@ -564,7 +566,7 @@ $('scope').addEventListener('change', () => {
 $('jql').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
 ['search', 'fProject', 'fStatus', 'fPriority', 'sort'].forEach((id) =>
   $(id).addEventListener(id === 'search' ? 'input' : 'change', render));
-$('refresh').addEventListener('click', load);
+$('refresh').addEventListener('click', () => { load(); loadSummary(true); });
 document.addEventListener('visibilitychange', autoRefresh);
 window.addEventListener('focus', autoRefresh);
 document.querySelectorAll('.seg [data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));

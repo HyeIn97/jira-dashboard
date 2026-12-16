@@ -346,3 +346,56 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 html { scrollbar-gutter: stable; }
 html.drawer-open { overflow: hidden; }
 .drawer, .claude { overscroll-behavior: contain; }
+
+/* 처리 현황 */
+/* 파란색 한 계열의 진하기로만 구분 */
+:root { --c-done: #3b76f6; --c-doing: #9dbcfb; --c-new: #dfe3ea; --c-reg: #bcd1fc; }
+@media (prefers-color-scheme: dark) { :root { --c-done: #5b8ff9; --c-doing: #36589f; --c-new: #3a3a42; --c-reg: #34497a; } }
+.summary { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; }
+.summary i { display: block; }
+.summary .c-done { background: var(--c-done); }
+.summary .c-doing { background: var(--c-doing); }
+.summary .c-new { background: var(--c-new); }
+.summary .c-reg { background: var(--c-reg); }
+.sm-head { display: flex; align-items: baseline; gap: 10px; }
+.sm-head h2 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.sm-note { color: var(--muted); font-size: 12px; min-width: 0; }
+.sm-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.sm-link:hover { color: var(--text); text-decoration: underline; }
+.sm-empty { margin: 12px 0 4px; color: var(--muted); }
+.sm-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 40px; margin-top: 12px; transition: opacity .15s; }
+.summary.loading .sm-body { opacity: .6; }
+.sm-hero { font-size: 48px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }
+.sm-sub { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.sm-sub b { color: var(--text); font-weight: 600; }
+.sm-bar { display: flex; gap: 2px; height: 8px; margin: 14px 0 10px; border-radius: 4px; overflow: hidden; }
+.sm-bar i { flex: 1 1 0; min-width: 4px; }
+.sm-parts { display: flex; gap: 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sm-parts li, .sm-key { display: inline-flex; align-items: center; gap: 5px; }
+.sm-parts i, .sm-key i { width: 8px; height: 8px; border-radius: 2px; }
+.sm-parts b { color: var(--text); font-weight: 600; }
+.sm-trend-head { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); }
+.sm-plot { position: relative; height: 112px; margin: 16px 0 24px 28px; }
+.sm-year { display: inline-flex; align-items: center; gap: 2px; margin-left: -6px; }
+.sm-year b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sm-year button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.sm-year button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.sm-year button:disabled { opacity: .3; cursor: default; }
+.sm-grid { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
+.sm-grid span { position: absolute; right: 100%; top: -8px; margin-right: 8px; font-size: 11px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sm-cols { position: absolute; inset: 0; display: flex; }
+.sm-col { position: relative; flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 2px; outline: none; }
+.sm-col > i { width: 12px; max-width: 35%; border-radius: 4px 4px 0 0; }
+.sm-col:hover, .sm-col:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.sm-x { position: absolute; top: 100%; margin-top: 6px; font-size: 11px; line-height: 14px; color: var(--muted); text-align: center; white-space: nowrap; }
+.sm-tip { position: absolute; bottom: calc(100% + 4px); transform: translateX(-50%); z-index: 5; pointer-events: none; padding: 8px 12px; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.12); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sm-tip > div { display: flex; align-items: center; gap: 6px; }
+.sm-tip i { width: 10px; height: 2px; }
+.sm-tip b { color: var(--text); }
+.sm-table { height: 144px; overflow: auto; margin-top: 8px; }
+.sm-table table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sm-table th, .sm-table td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+.sm-table th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-weight: 500; }
+.sm-table th:first-child, .sm-table td:first-child { text-align: left; }
+@media (max-width: 720px) { .sm-body { grid-template-columns: minmax(0, 1fr); gap: 20px; } }

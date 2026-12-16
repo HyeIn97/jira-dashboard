@@ -233,6 +233,7 @@ app.post('/api/issues/:key/transitions', checkKey, async (req, res, next) => {
     const key = req.params.key;
     await jira(`/rest/api/3/issue/${key}/transitions`, {}, { method: 'POST', body: { transition: { id } } });
     const i = await jira(`/rest/api/3/issue/${key}`, { fields: 'status,updated' });
+    await noteStatus(key, i.fields.status?.statusCategory?.key);
     res.json({
       key,
       status: i.fields.status?.name,
@@ -242,36 +243,80 @@ app.post('/api/issues/:key/transitions', checkKey, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// 내 이슈(완료 포함)가 있는 프로젝트와 건수 (작업 폴더 연결용, 10분 캐시)
+// 내 담당 이슈 전체(완료 포함)의 프로젝트, 상태, 등록/완료 월 (10분 캐시). 프로젝트 목록과 처리 현황에 사용
 // 하위 이슈도 담당자가 나면 포함됨. 하위 작업은 항상 상위 이슈와 같은 프로젝트
-let projectCache = null;
+let mine = null; // { at, promise: Map<이슈키, { project, name, category, created, resolved }> }
+function myIssues(fresh = false) {
+  if (!fresh && mine && Date.now() - mine.at < 10 * 60 * 1000) return mine.promise;
+  const entry = { at: Date.now(), promise: fetchMyIssues() };
+  entry.promise.catch(() => { if (mine === entry) mine = null; });
+  mine = entry;
+  return entry.promise;
+}
+async function fetchMyIssues() {
+  const map = new Map();
+  let nextPageToken;
+  do {
+    const page = await jira('/rest/api/3/search/jql', {
+      jql: 'assignee = currentUser() ORDER BY created DESC',
+      fields: 'project,status,created,resolutiondate,statuscategorychangedate',
+      maxResults: 100,
+      nextPageToken,
+    });
+    for (const { key, fields: f } of page.issues) {
+      const category = f.status?.statusCategory?.key;
+      map.set(key, {
+        project: f.project.key,
+        name: f.project.name,
+        category,
+        created: f.created?.slice(0, 7),
+        // 해결 날짜를 남기지 않는 워크플로도 있어서, 없으면 완료 상태로 바뀐 날짜 사용
+        resolved: category === 'done' ? (f.resolutiondate || f.statuscategorychangedate)?.slice(0, 7) : undefined,
+      });
+    }
+    nextPageToken = page.isLast ? undefined : page.nextPageToken;
+  } while (nextPageToken && map.size < 5000);
+  return map;
+}
+// 여기서 상태를 바꾸면 다시 조회하지 않고 캐시에 바로 반영 (Jira 검색 결과는 조금 늦게 바뀜)
+async function noteStatus(key, category) {
+  const i = (await mine?.promise.catch(() => null))?.get(key.toUpperCase());
+  if (!i || i.category === category) return;
+  const d = new Date();
+  i.category = category;
+  i.resolved = category === 'done' ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : undefined;
+}
+
 app.get('/api/projects', async (req, res, next) => {
   try {
-    if (!projectCache || Date.now() - projectCache.at > 10 * 60 * 1000) {
-      const map = new Map();
-      let nextPageToken;
-      let seen = 0;
-      do {
-        const page = await jira('/rest/api/3/search/jql', {
-          jql: 'assignee = currentUser()', fields: 'project,status', maxResults: 100, nextPageToken,
-        });
-        for (const i of page.issues) {
-          const p = i.fields.project;
-          const e = map.get(p.key) || { key: p.key, name: p.name, total: 0, open: 0 };
-          e.total++;
-          if (i.fields.status?.statusCategory?.key !== 'done') e.open++;
-          map.set(p.key, e);
-        }
-        seen += page.issues.length;
-        nextPageToken = page.isLast ? undefined : page.nextPageToken;
-      } while (nextPageToken && seen < 5000);
-      projectCache = { at: Date.now(), list: [...map.values()] };
+    const map = new Map();
+    for (const i of (await myIssues()).values()) {
+      const e = map.get(i.project) || { key: i.project, name: i.name, total: 0, open: 0 };
+      e.total++;
+      if (i.category !== 'done') e.open++;
+      map.set(i.project, e);
     }
-    res.json(projectCache.list);
+    res.json([...map.values()]);
   } catch (e) { next(e); }
 });
 
-app.use('/api', claudeRouter({ jira, jiraRaw, dataDir: path.join(__dirname, 'data') }));
+// 프로젝트별 처리 현황: 상태별 건수와 월별 등록/완료 건수
+app.get('/api/stats', async (req, res, next) => {
+  try {
+    const map = new Map();
+    const add = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
+    for (const i of (await myIssues(req.query.fresh === '1')).values()) {
+      const e = map.get(i.project) || { key: i.project, counts: {}, created: {}, resolved: {} };
+      add(e.counts, i.category);
+      add(e.created, i.created);
+      add(e.resolved, i.resolved);
+      map.set(i.project, e);
+    }
+    res.json([...map.values()]);
+  } catch (e) { next(e); }
+});
+
+app.use('/api', claudeRouter({ jira, jiraRaw, noteStatus, dataDir: path.join(__dirname, 'data') }));
 
 app.use((err, req, res, _next) => {
   console.error(err.message);

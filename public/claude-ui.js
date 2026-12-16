@@ -60,6 +60,7 @@ window.setShowAllProjects = (on) => {
   refreshIssues();
 };
 function refreshIssues() {
+  renderSummary();
   if (!state.issues.length) return;
   fillFilters();
   render();
@@ -542,6 +543,7 @@ $('dClaude').addEventListener('click', async (e) => {
       if (issue) Object.assign(issue, { status: r.status, statusCategory: r.statusCategory, updated: r.updated });
       fillFilters();
       render();
+      loadSummary();
       const btn = $('dStatusBtn');
       if (btn) btn.innerHTML = `${statusEl(r)}<span class="caret">▾</span>`;
       renderClaude();
