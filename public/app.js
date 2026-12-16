@@ -276,16 +276,40 @@ function renderBoard(list) {
 }
 
 // ---------- 상세 ----------
+// 상세 창 안에서 다른 이슈로 이동한 경로. 창을 닫으면 비움
+let detailTrail = [];    // [{ key, title, scroll }]
+let detailScroll = null; // 뒤로 갔을 때 되돌릴 본문 스크롤 위치
+
+function renderBack() {
+  const prev = detailTrail.at(-1);
+  $('dBack').classList.toggle('hidden', !prev);
+  if (!prev) return;
+  const label = `뒤로: ${prev.key} ${prev.title || ''}`.trim();
+  $('dBack').title = label;
+  $('dBack').setAttribute('aria-label', label);
+}
+function backDetail() {
+  const prev = detailTrail.pop();
+  if (prev) openDetail(prev.key, prev.scroll);
+}
+
 function closeDetail() {
   openKey = null;
+  detailTrail = [];
   window.onDetailClose?.();
   $('drawer').classList.add('hidden');
   $('backdrop').classList.add('hidden');
   document.documentElement.classList.remove('drawer-open');
 }
 
-async function openDetail(key) {
+// backTo: 뒤로 가기로 열 때 되돌릴 스크롤 위치 (그 외에는 지금 보던 이슈를 경로에 쌓음)
+async function openDetail(key, backTo) {
+  if (backTo === undefined && openKey && openKey !== key) {
+    detailTrail.push({ key: openKey, title: $('dTitle').textContent, scroll: $('dBody').contentDocument?.documentElement?.scrollTop || 0 });
+  }
+  detailScroll = backTo ? { key, top: backTo } : null;
   openKey = key;
+  renderBack();
   const issue = state.issues.find((i) => i.key === key);
   $('drawer').classList.remove('hidden');
   $('backdrop').classList.remove('hidden');
@@ -362,9 +386,16 @@ function setDetailFrame(html) {
   // allow-scripts 가 없으므로 Jira HTML 안의 스크립트는 실행되지 않음.
   // allow-same-origin 은 이 페이지가 iframe 안의 이미지 클릭을 감지하기 위해 필요
   frame.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
-  frame.addEventListener('load', () => {
+  const back = detailScroll?.key === openKey ? detailScroll : null;
+  detailScroll = null;
+  let wired = false;
+  let restored = 0;
+  // load 는 첨부 이미지를 다 받은 뒤라 늦음. 본문이 준비되면 바로 클릭을 연결
+  const wire = () => {
     const doc = frame.contentDocument;
-    if (!doc) return;
+    if (wired || !doc) return;
+    wired = true;
+    if (back) { doc.documentElement.scrollTop = back.top; restored = doc.documentElement.scrollTop; }
     doc.addEventListener('click', (e) => {
       const rel = e.target.closest('[data-issue]');
       if (rel) { e.preventDefault(); openDetail(rel.dataset.issue); return; }
@@ -376,10 +407,23 @@ function setDetailFrame(html) {
     });
     // iframe 안에서 누른 Esc도 처리
     doc.addEventListener('keydown', (e) => document.dispatchEvent(new KeyboardEvent('keydown', { key: e.key })));
+  };
+  const waitReady = () => {
+    if (wired || $('dBody') !== frame) return;
+    const doc = frame.contentDocument;
+    if (doc?.URL === 'about:srcdoc' && doc.readyState !== 'loading') wire();
+    else setTimeout(waitReady, 30);
+  };
+  frame.addEventListener('load', () => {
+    wire();
+    // 이미지가 들어오며 길이가 바뀌었으면 한 번 더 맞춤 (그 사이 직접 스크롤했으면 그대로 둠)
+    const root = frame.contentDocument?.documentElement;
+    if (back && root && Math.abs(root.scrollTop - restored) < 2) root.scrollTop = back.top;
   });
   frame.title = '이슈 상세';
   frame.srcdoc = html;
   old.replaceWith(frame);
+  waitReady();
 }
 
 // 상위 / 하위 이슈: 누르면 그 이슈를 상세 창에서 엶
@@ -592,6 +636,7 @@ $('content').addEventListener('click', (e) => {
   if (el) openDetail(el.dataset.key);
 });
 $('dClose').addEventListener('click', closeDetail);
+$('dBack').addEventListener('click', backDetail);
 
 // 상세 창 전체 화면 (설정 기억)
 function setFull(on) {

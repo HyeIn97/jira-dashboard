@@ -171,6 +171,10 @@ input:focus, select:focus { border-color: var(--accent); }
   background: var(--surface); border-left: 1px solid var(--line); display: flex; flex-direction: column;
   box-shadow: -16px 0 40px rgba(0,0,0,.08); }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px 0 28px; }
+.drawer-nav { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 36px; }
+#dBack { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; margin-left: -10px; }
+#dBack svg { width: 18px; height: 18px; }
+.dmeta > .status { min-width: 0; width: auto; }
 .drawer-head a { color: var(--muted); font-family: ui-monospace, monospace; font-size: 13px; text-decoration: none; }
 .drawer-head a:hover { color: var(--accent); }
 .drawer h2 { margin: 8px 28px 12px; font-size: 20px; letter-spacing: -0.01em; }
