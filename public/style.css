@@ -150,7 +150,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .meta > span { display: inline-flex; align-items: center; gap: 4px; line-height: 16px; }
 
 /* 작성자 */
-.reporter { display: inline-flex; align-items: center; gap: 4px; }
+.reporter { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
 .meta img.avatar, .dmeta img.avatar, img.avatar { width: 16px; height: 16px; border-radius: 50%; }
 .reporter-line { margin: -4px 0 10px; }
 
@@ -421,3 +421,16 @@ html.drawer-open { overflow: hidden; }
   .due-box { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .due-col + .due-col { border-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
 }
+
+/* 리스트 열: 작성자 / 담당자 / 상태 / 마감 */
+.list-head { display: flex; align-items: center; gap: 16px; padding: 9px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.list-head .main { flex: 1; min-width: 0; }
+.list-head .side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.list-head .prio { width: 14px; }
+.list-head .st-col { width: 140px; }
+.list-head .due { width: 84px; min-width: 0; color: inherit; font-size: inherit; font-weight: inherit; }
+.side .who { display: inline-flex; align-items: center; gap: 6px; width: 116px; font-size: 12px; color: var(--muted); }
+.side .who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .side .who img.avatar { width: 18px; height: 18px; flex-shrink: 0; opacity: 1; }
+@media (max-width: 960px) { .side .who.rep { display: none; } }
+@media (max-width: 720px) { .side .who, .list-head { display: none; } }

@@ -71,7 +71,7 @@ function proxyAttachments(html) {
 
 const ISSUE_FIELDS = [
   'summary', 'status', 'priority', 'issuetype', 'project',
-  'duedate', 'created', 'updated', 'reporter', 'labels', 'parent',
+  'duedate', 'created', 'updated', 'reporter', 'assignee', 'labels', 'parent',
 ].join(',');
 
 const DEFAULT_JQL = 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC';
@@ -143,6 +143,8 @@ app.get('/api/issues', async (req, res, next) => {
         updated: i.fields.updated,
         reporter: i.fields.reporter?.displayName,
         reporterAvatar: i.fields.reporter?.avatarUrls?.['24x24'],
+        assignee: i.fields.assignee?.displayName,
+        assigneeAvatar: i.fields.assignee?.avatarUrls?.['24x24'],
         labels: i.fields.labels || [],
         parent: i.fields.parent ? { key: i.fields.parent.key, summary: i.fields.parent.fields?.summary } : null,
       })),
@@ -175,6 +177,10 @@ app.get('/api/issues/:key', checkKey, async (req, res, next) => {
       status: i.fields.status?.name,
       statusCategory: i.fields.status?.statusCategory?.key,
       projectName: i.fields.project?.name,
+      reporter: i.fields.reporter?.displayName,
+      reporterAvatar: i.fields.reporter?.avatarUrls?.['24x24'],
+      assignee: i.fields.assignee?.displayName,
+      assigneeAvatar: i.fields.assignee?.avatarUrls?.['24x24'],
       parent: p ? {
         key: p.key, summary: p.fields?.summary, type: p.fields?.issuetype?.name,
         status: p.fields?.status?.name, statusCategory: p.fields?.status?.statusCategory?.key,

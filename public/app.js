@@ -149,7 +149,7 @@ function filtered() {
   const q = $('search').value.trim().toLowerCase();
   const p = $('fProject').value, s = $('fStatus').value, pr = $('fPriority').value;
   let list = scopedIssues().filter((i) =>
-    (!q || i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || (i.reporter || '').toLowerCase().includes(q)) &&
+    (!q || i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || (i.reporter || '').toLowerCase().includes(q) || (i.assignee || '').toLowerCase().includes(q)) &&
     (!p || i.project === p) && (!s || i.status === s) && (!pr || i.priority === pr));
 
   if (state.quick === 'over') list = list.filter((i) => dueClass(i) === 'over');
@@ -228,22 +228,30 @@ function renderStats() {
 
 const statusEl = (i) => `<span class="status ${esc(i.statusCategory)}" title="${esc(i.status)}"><span class="st-text">${esc(i.status)}</span></span>`;
 const icon = (url, alt) => url ? `<img src="${esc(url)}" alt="${esc(alt)}" title="${esc(alt)}" />` : '';
-const reporterEl = (i) => `<span class="reporter">${i.reporterAvatar ? `<img class="avatar" src="${esc(i.reporterAvatar)}" alt="" />` : ''}${esc(i.reporter)} 작성</span>`;
+const personEl = (name, avatar, role) => `<span class="reporter">${avatar ? `<img class="avatar" src="${esc(avatar)}" alt="" />` : ''}${esc(name)} ${role}</span>`;
+const reporterEl = (i) => personEl(i.reporter, i.reporterAvatar, '작성');
+const assigneeEl = (i) => (i.assignee ? personEl(i.assignee, i.assigneeAvatar, '담당') : '<span class="reporter">담당자 없음</span>');
 const dueEl = (i) => `<span class="due ${dueClass(i)}">${esc(dueText(i))}</span>`;
 
+const personCol = (name, avatar, cls = '') => `<span class="who ${cls}" title="${esc(name || '')}">${avatar ? `<img class="avatar" src="${esc(avatar)}" alt="" />` : ''}<span>${esc(name || '-')}</span></span>`;
+
 function renderList(list) {
-  return `<div class="list">${list.map((i) => `
+  return `<div class="list">
+    <div class="list-head"><div class="main">이슈</div><div class="side">
+      <span class="who rep">작성자</span><span class="who">담당자</span><span class="prio"></span><span class="st-col">상태</span><span class="due">마감</span>
+    </div></div>${list.map((i) => `
     <div class="item" data-key="${esc(i.key)}">
       <div class="main">
         <div class="title">${esc(i.summary)}</div>
         <div class="meta">
           ${icon(i.typeIcon, i.type)}<span class="key">${esc(i.key)}</span>
           ${i.parent ? `<span>· ${esc(i.parent.summary || i.parent.key)}</span>` : ''}
-          ${i.reporter ? `<span>· ${reporterEl(i)}</span>` : ''}
           <span>· ${relTime(i.updated)} 업데이트</span>
         </div>
       </div>
       <div class="side">
+        ${personCol(i.reporter, i.reporterAvatar, 'rep')}
+        ${personCol(i.assignee, i.assigneeAvatar)}
         <span class="prio">${icon(i.priorityIcon, i.priority)}</span>
         <span class="st-col">${statusEl(i)}</span>
         ${dueEl(i)}
@@ -258,7 +266,7 @@ function renderBoard(list) {
     return `<div class="col"><h3>${CATEGORY_LABEL[c]}<span class="n">${items.length}</span></h3>${items.length ? '' : '<div class="col-empty">이슈 없음</div>'}${items.map((i) => `
       <div class="card" data-key="${esc(i.key)}">
         <div class="title">${esc(i.summary)}</div>
-        ${i.reporter ? `<div class="meta reporter-line">${reporterEl(i)}</div>` : ''}
+        <div class="meta reporter-line">${i.reporter ? `${reporterEl(i)}<span>·</span>` : ''}${assigneeEl(i)}</div>
         <div class="foot">
           <span class="meta">${icon(i.typeIcon, i.type)}<span class="key">${esc(i.key)}</span>${icon(i.priorityIcon, i.priority)}</span>
           ${dueEl(i)}
@@ -294,6 +302,7 @@ async function openDetail(key) {
     issue.duedate && `<span>마감 ${esc(issue.duedate)}</span>`,
     `<span>${esc(issue.projectName)}</span>`,
     issue.reporter && `<span>${reporterEl(issue)}</span>`,
+    `<span>${assigneeEl(issue)}</span>`,
   ].filter(Boolean).join('') : '';
   window.onDetailOpen?.(key);
   loadDetailBody(key);
@@ -392,7 +401,7 @@ function renderDetailBody(d) {
   // 내 목록에 없는 이슈(상위/하위 이슈에서 이동한 경우)는 제목과 상태를 상세 응답으로 채움
   if (!state.issues.some((i) => i.key === d.key)) {
     $('dTitle').textContent = d.summary || '';
-    $('dMeta').innerHTML = `${statusEl(d)}<span>${esc(d.projectName || '')}</span><span class="hint">내 담당 목록에 없는 이슈</span>`;
+    $('dMeta').innerHTML = `${statusEl(d)}<span>${esc(d.projectName || '')}</span>${d.reporter ? `<span>${reporterEl(d)}</span>` : ''}<span>${assigneeEl(d)}</span><span class="hint">내 담당 목록에 없는 이슈</span>`;
   }
   const rel = relationsHtml(d);
   // 댓글: 프로필 사진 + 이름 · 시간 + 말풍선 본문
