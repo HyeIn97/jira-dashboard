@@ -12,7 +12,7 @@ body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
   -webkit-font-smoothing: antialiased; }
 .hidden { display: none !important; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 48px 32px 80px; }
+.wrap { max-width: 1800px; margin: 0 auto; padding: 40px clamp(20px, 3vw, 56px) 80px; }
 
 /* 헤더 */
 .topbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 32px; }
@@ -434,3 +434,17 @@ html.drawer-open { overflow: hidden; }
 .item .side .who img.avatar { width: 18px; height: 18px; flex-shrink: 0; opacity: 1; }
 @media (max-width: 960px) { .side .who.rep { display: none; } }
 @media (max-width: 720px) { .side .who, .list-head { display: none; } }
+
+/* 넓은 화면: 남는 폭을 열과 그래프에 나눠 씀 */
+@media (min-width: 1280px) {
+  #search { width: 360px; }
+  .filters select { min-width: 180px; }
+  .sm-body { grid-template-columns: 300px minmax(0, 1fr); gap: 56px; }
+  .sm-plot { height: 140px; }
+  .sm-table { height: 172px; }
+  .sm-col > i { width: 16px; }
+  .item .side, .list-head .side { gap: 20px; }
+  .side .who { width: 150px; font-size: 13px; }
+  .item .side .st-col, .list-head .st-col { width: 170px; }
+  .item .side .due, .list-head .due { width: 100px; }
+}
