@@ -441,7 +441,7 @@ export function claudeRouter({ jira, jiraRaw, noteStatus, dataDir }) {
       if (!/^\d+$/.test(id)) return res.status(400).json({ error: '바꿀 상태를 선택해 주세요' });
       await jira(`/rest/api/3/issue/${run.key}/transitions`, {}, { method: 'POST', body: { transition: { id } } });
       const i = await jira(`/rest/api/3/issue/${run.key}`, { fields: 'status,updated' });
-      await noteStatus(run.key, i.fields.status?.statusCategory?.key);
+      await noteStatus(run.key, i.fields.status);
       run.applied = { status: i.fields.status?.name, at: new Date().toISOString() };
       saveRuns();
       res.json({

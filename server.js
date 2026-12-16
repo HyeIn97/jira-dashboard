@@ -233,7 +233,7 @@ app.post('/api/issues/:key/transitions', checkKey, async (req, res, next) => {
     const key = req.params.key;
     await jira(`/rest/api/3/issue/${key}/transitions`, {}, { method: 'POST', body: { transition: { id } } });
     const i = await jira(`/rest/api/3/issue/${key}`, { fields: 'status,updated' });
-    await noteStatus(key, i.fields.status?.statusCategory?.key);
+    await noteStatus(key, i.fields.status);
     res.json({
       key,
       status: i.fields.status?.name,
@@ -245,7 +245,7 @@ app.post('/api/issues/:key/transitions', checkKey, async (req, res, next) => {
 
 // 내 담당 이슈 전체(완료 포함)의 프로젝트, 상태, 등록/완료 월 (10분 캐시). 프로젝트 목록과 처리 현황에 사용
 // 하위 이슈도 담당자가 나면 포함됨. 하위 작업은 항상 상위 이슈와 같은 프로젝트
-let mine = null; // { at, promise: Map<이슈키, { project, name, category, created, resolved }> }
+let mine = null; // { at, promise: Map<이슈키, { project, name, summary, status, duedate, category, created, resolved }> }
 function myIssues(fresh = false) {
   if (!fresh && mine && Date.now() - mine.at < 10 * 60 * 1000) return mine.promise;
   const entry = { at: Date.now(), promise: fetchMyIssues() };
@@ -259,7 +259,7 @@ async function fetchMyIssues() {
   do {
     const page = await jira('/rest/api/3/search/jql', {
       jql: 'assignee = currentUser() ORDER BY created DESC',
-      fields: 'project,status,created,resolutiondate,statuscategorychangedate',
+      fields: 'summary,project,status,duedate,created,resolutiondate,statuscategorychangedate',
       maxResults: 100,
       nextPageToken,
     });
@@ -268,6 +268,9 @@ async function fetchMyIssues() {
       map.set(key, {
         project: f.project.key,
         name: f.project.name,
+        summary: f.summary,
+        status: f.status?.name,
+        duedate: f.duedate,
         category,
         created: f.created?.slice(0, 7),
         // 해결 날짜를 남기지 않는 워크플로도 있어서, 없으면 완료 상태로 바뀐 날짜 사용
@@ -279,9 +282,12 @@ async function fetchMyIssues() {
   return map;
 }
 // 여기서 상태를 바꾸면 다시 조회하지 않고 캐시에 바로 반영 (Jira 검색 결과는 조금 늦게 바뀜)
-async function noteStatus(key, category) {
+async function noteStatus(key, { name, statusCategory } = {}) {
+  const category = statusCategory?.key;
   const i = (await mine?.promise.catch(() => null))?.get(key.toUpperCase());
-  if (!i || i.category === category) return;
+  if (!i || !category) return;
+  i.status = name;
+  if (i.category === category) return;
   const d = new Date();
   i.category = category;
   i.resolved = category === 'done' ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : undefined;
@@ -297,6 +303,15 @@ app.get('/api/projects', async (req, res, next) => {
       map.set(i.project, e);
     }
     res.json([...map.values()]);
+  } catch (e) { next(e); }
+});
+
+// 마감일이 있는 미완료 이슈 (마감 빠른 순)
+app.get('/api/due', async (req, res, next) => {
+  try {
+    res.json([...await myIssues()].filter(([, i]) => i.duedate && i.category !== 'done')
+      .map(([key, i]) => ({ key, summary: i.summary, project: i.project, status: i.status, statusCategory: i.category, duedate: i.duedate }))
+      .sort((a, b) => a.duedate.localeCompare(b.duedate)));
   } catch (e) { next(e); }
 });
 

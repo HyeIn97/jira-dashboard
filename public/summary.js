@@ -5,6 +5,8 @@ const sm = {
   seq: 0,
   closed: localStorage.getItem('summaryClosed') === '1',
   table: false,
+  due: [], // 마감일이 있는 미완료 이슈
+  dueOpen: {}, // 펼친 칸: { soon, over }
   year: null, // 직접 고른 연도. null이면 이슈가 있는 가장 최근 연도
 };
 
@@ -14,7 +16,10 @@ async function loadSummary(fresh = false) {
   try {
     const data = await api('/api/stats' + (fresh ? '?fresh=1' : ''));
     if (seq !== sm.seq) return;
+    const due = await api('/api/due'); // 위에서 새로 조회한 결과를 같이 씀
+    if (seq !== sm.seq) return;
     sm.data = data;
+    sm.due = due;
     sm.error = '';
   } catch (e) {
     if (seq !== sm.seq) return;
@@ -67,7 +72,46 @@ function summaryTable(months) {
   </table></div>`;
 }
 
+// ---------- 마감 챙길 이슈 ----------
+const DUE_DAYS = 7, DUE_ROWS = 3;
+
+function renderDue() {
+  const box = $('dueBox');
+  box.classList.toggle('hidden', !sm.data);
+  if (!sm.data) return;
+  const scope = window.scopeProjects?.();
+  const list = sm.due.filter((i) => !scope || scope.includes(i.project)).map((i) => ({ ...i, n: daysUntil(i.duedate) }));
+  const col = (id, title, items, empty) => {
+    const open = sm.dueOpen[id];
+    return `<div class="due-col ${id}">
+      <h2>${title}<span class="n">${items.length}</span></h2>
+      ${items.length ? '' : `<p class="due-empty">${empty}</p>`}
+      ${(open ? items : items.slice(0, DUE_ROWS)).map((i) => `
+        <button class="due-row" data-key="${esc(i.key)}" title="${esc(i.key)} · ${esc(i.status)}">
+          <span class="due-when ${dueClass(i)}">${i.n > 3 ? `D-${i.n}` : esc(dueText(i))}</span>
+          <span class="due-sum">${esc(i.summary)}</span>
+          <span class="due-date">${esc(i.duedate.replaceAll('-', '.'))}</span>
+        </button>`).join('')}
+      ${items.length > DUE_ROWS ? `<button class="sm-link" data-due="${id}">${open ? '접기' : `${items.length - DUE_ROWS}건 더 보기`}</button>` : ''}
+    </div>`;
+  };
+  box.innerHTML = col('soon', `${DUE_DAYS}일 이내 마감`, list.filter((i) => i.n >= 0 && i.n <= DUE_DAYS), '곧 마감되는 이슈가 없어요')
+    + col('over', '마감 지남', list.filter((i) => i.n < 0).reverse(), '마감이 지난 이슈가 없어요'); // 최근에 지난 것부터
+}
+
+$('dueBox').addEventListener('click', (e) => {
+  const more = e.target.closest('[data-due]');
+  if (more) {
+    sm.dueOpen[more.dataset.due] = !sm.dueOpen[more.dataset.due];
+    renderDue();
+    return document.querySelector(`#dueBox [data-due="${more.dataset.due}"]`)?.focus();
+  }
+  const row = e.target.closest('[data-key]');
+  if (row) openDetail(row.dataset.key);
+});
+
 function renderSummary() {
+  renderDue();
   const box = $('summary');
   if (!sm.data) {
     box.innerHTML = sm.error

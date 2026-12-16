@@ -399,3 +399,25 @@ html.drawer-open { overflow: hidden; }
 .sm-table th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-weight: 500; }
 .sm-table th:first-child, .sm-table td:first-child { text-align: left; }
 @media (max-width: 720px) { .sm-body { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+
+/* 마감 챙길 이슈 */
+.due-box { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 20px; padding: 16px 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.due-col { padding: 0 20px; }
+.due-col + .due-col { border-left: 1px solid var(--line); }
+.due-col h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.due-col h2 .n { margin-left: 6px; color: var(--muted); font-weight: 500; }
+.due-empty { margin: 0; padding: 5px 0; color: var(--muted); font-size: 13px; }
+.due-row { display: flex; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.due-row:hover { background: var(--hover); }
+.due-when { flex: 0 0 72px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.due-when.soon { color: var(--amber); }
+.due-when.over { color: var(--red); }
+.due-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.due-date { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.due-col .sm-link { display: block; margin: 6px 0 0; }
+@media (max-width: 720px) {
+  .due-box { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .due-col + .due-col { border-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
+}
