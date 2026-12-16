@@ -428,9 +428,9 @@ function setDetailFrame(html) {
 
 // 상위 / 하위 이슈: 누르면 그 이슈를 상세 창에서 엶
 const relLink = (r) => `<a class="rel" href="${esc(state.baseUrl)}/browse/${encodeURIComponent(r.key)}" data-issue="${esc(r.key)}">
-    <span class="st ${esc(r.statusCategory)}">${esc(r.status || '')}</span>
-    <span class="rk">${esc(r.key)}</span><span class="rs">${esc(r.summary || '')}</span>
-    ${r.assignee !== undefined ? `<span class="ra">${esc(r.assignee || '담당자 없음')}</span>` : ''}</a>`;
+    <span class="rk">${esc(r.key)}</span><span class="rs" title="${esc(r.summary || '')}">${esc(r.summary || '')}</span>
+    ${r.assignee !== undefined ? `<span class="ra">${esc(r.assignee || '담당자 없음')}</span>` : ''}
+    <span class="stc"><span class="st ${esc(r.statusCategory)}" title="${esc(r.status || '')}">${esc(r.status || '')}</span></span></a>`;
 const sec = (title, body, extra = '', cls = '') => `<section class="sec ${cls}"><h4>${title}${extra}</h4><div class="sec-in">${body}</div></section>`;
 function relationsHtml(d) {
   const kids = d.children || [];
@@ -480,13 +480,13 @@ function renderDetailBody(d) {
       pre{background:#f4f4f5;padding:12px;border-radius:8px;overflow:auto}
       table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #e4e4e7;padding:6px 10px;vertical-align:top}th{background:#f4f4f5}
       /* 상위 / 하위 이슈 */
-      .rel{display:flex;align-items:center;gap:10px;padding:11px 28px;color:#27272a;text-decoration:none;font-size:13px}
-      .rel+.rel{border-top:1px solid #d4d4d8}
-      .rel:hover{background:#fafafa}
-      .rel .rk{color:#71717a;font-family:ui-monospace,monospace;font-size:12px;flex-shrink:0}
+      .rel{display:flex;align-items:center;gap:12px;padding:9px 12px;margin:0 16px;border-radius:8px;color:#27272a;text-decoration:none;font-size:13px}
+      .rel:hover{background:#f4f4f5}
+      .rel .rk{color:#71717a;font-family:ui-monospace,monospace;font-size:12px;flex-shrink:0;min-width:76px}
       .rel .rs{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .rel .ra{color:#a1a1aa;font-size:12px;flex-shrink:0}
-      .rel .st{font-size:11px;padding:1px 8px;border-radius:999px;background:#f4f4f5;color:#71717a;flex-shrink:0;white-space:nowrap}
+      .rel .ra{width:92px;color:#71717a;font-size:12px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .rel .stc{width:112px;flex-shrink:0;display:flex}
+      .rel .st{font-size:11px;padding:1px 8px;border-radius:999px;background:#f4f4f5;color:#71717a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .rel .st.indeterminate{background:#eff6ff;color:#2563eb}.rel .st.done{background:#f0fdf4;color:#15803d}
       /* 댓글: 카드 안에서 줄로 구분 */
       .c{display:flex;gap:12px;align-items:flex-start;padding:10px 28px}
