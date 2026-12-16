@@ -143,7 +143,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .item .side { gap: 12px; }
 .item .side .prio { width: 14px; display: inline-flex; justify-content: center; }
 .item .side .st-col { width: 140px; display: inline-flex; }
-.item .side .due { width: 84px; min-width: 0; }
+.item .side .due { width: 84px; min-width: 0; text-align: left; }
 .status { max-width: 100%; }
 .st-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 아래 줄 정보: 모든 항목 세로 가운데 정렬 */
@@ -432,7 +432,7 @@ html.drawer-open { overflow: hidden; }
 .list-head .side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .list-head .prio { width: 14px; }
 .list-head .st-col { width: 140px; }
-.list-head .due { width: 84px; min-width: 0; color: inherit; font-size: inherit; font-weight: inherit; }
+.list-head .due { width: 84px; min-width: 0; text-align: left; color: inherit; font-size: inherit; font-weight: inherit; }
 .side .who { display: inline-flex; align-items: center; gap: 6px; width: 116px; font-size: 12px; color: var(--muted); }
 .side .who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .side .who img.avatar { width: 18px; height: 18px; flex-shrink: 0; opacity: 1; }
