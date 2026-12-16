@@ -112,6 +112,7 @@ $('dueBox').addEventListener('click', (e) => {
 
 function renderSummary() {
   renderDue();
+  $('overview').classList.toggle('side', !!sm.data && !sm.closed); // 접으면 높이가 안 맞으니 위아래로
   const box = $('summary');
   if (!sm.data) {
     box.innerHTML = sm.error

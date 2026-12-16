@@ -452,3 +452,15 @@ html.drawer-open { overflow: hidden; }
   .item .side .st-col, .list-head .st-col { width: 170px; }
   .item .side .due, .list-head .due { width: 100px; }
 }
+
+/* 넓은 화면: 처리 현황과 마감을 나란히. 그래프가 남는 높이를 채워 두 칸의 아래를 맞춤 */
+@media (min-width: 1100px) {
+  .overview.side { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 30%, 480px); gap: 20px; margin-bottom: 20px; }
+  .side > .summary { display: flex; flex-direction: column; margin-bottom: 0; }
+  .side .sm-body { flex: 1; gap: 40px; }
+  .side .sm-trend { display: flex; flex-direction: column; min-width: 0; }
+  .side .sm-plot { flex: 1 0 140px; height: auto; }
+  .side .sm-table { flex: 1 0 172px; height: 0; }
+  .side > .due-box { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; max-height: 360px; margin-bottom: 0; overflow-y: auto; }
+  .side .due-col + .due-col { border-left: 0; border-top: 1px solid var(--line); padding-top: 14px; }
+}
